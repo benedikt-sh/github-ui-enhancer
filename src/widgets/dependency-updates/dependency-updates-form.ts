@@ -4,12 +4,14 @@ import { h, uniqueId } from '../../ui/dom.ts';
 import { button, checkbox, formField, select, textInput } from '../../ui/forms.ts';
 import { icon } from '../../ui/octicons.ts';
 import {
-  UPDATES_LIMITS,
+  BOT_NAMES,
+  DEPENDENCY_BOTS,
   generatedTitle,
   MAX_REPOS,
   parseDependencyUpdatesConfig,
+  UPDATES_LIMITS,
 } from './dependency-updates-config.ts';
-import type { DependencyUpdatesConfig } from './dependency-updates-config.ts';
+import type { DependencyBot, DependencyUpdatesConfig } from './dependency-updates-config.ts';
 import { repoMultiPicker } from './repo-multi-picker.ts';
 
 export interface DependencyUpdatesFormEnvironment {
@@ -30,6 +32,58 @@ export function renderDependencyUpdatesForm(
     value: config.title ?? '',
     placeholder: generatedTitle(repos, config.bots),
   });
+
+  const botErrorId = uniqueId('ghx-dependency-updates-bots-error');
+  const botError = h(
+    'p',
+    { className: 'ghx-field__error', id: botErrorId, hidden: true },
+    icon('alert'),
+    'Choose at least one bot.',
+  );
+  const botBoxes = DEPENDENCY_BOTS.map((bot) => ({
+    bot,
+    box: checkbox({
+      name: `bot-${bot}`,
+      label: BOT_NAMES[bot],
+      checked: config.bots.includes(bot),
+      onChange: () => onBotsChange(),
+    }),
+  }));
+  const chosenBots = (): DependencyBot[] =>
+    botBoxes.filter(({ box }) => box.input.checked).map(({ bot }) => bot);
+  const updatePlaceholder = (): void => {
+    titleInput.placeholder = generatedTitle(repos, chosenBots());
+  };
+  const botField = h(
+    'fieldset',
+    { className: ['ghx-field', 'ghx-dependency-updates-form__bots'] },
+    h('legend', { className: 'ghx-field__label' }, 'Pull requests by'),
+    h(
+      'div',
+      { className: 'ghx-dependency-updates-form__bot-choices' },
+      botBoxes.map(({ box }) => box.root),
+    ),
+    botError,
+  );
+  const setBotError = (visible: boolean): void => {
+    botError.hidden = !visible;
+    botField.classList.toggle('ghx-field--invalid', visible);
+    for (const { box } of botBoxes) {
+      if (visible) {
+        box.input.setAttribute('aria-invalid', 'true');
+        box.input.setAttribute('aria-describedby', botErrorId);
+      } else {
+        box.input.removeAttribute('aria-invalid');
+        box.input.removeAttribute('aria-describedby');
+      }
+    }
+  };
+  const onBotsChange = (): void => {
+    updatePlaceholder();
+    if (chosenBots().length > 0) {
+      setBotError(false);
+    }
+  };
 
   const inputId = uniqueId('ghx-dependency-updates-repos');
   const errorId = `${inputId}-error`;
@@ -61,7 +115,7 @@ export function renderDependencyUpdatesForm(
     onOpenSettings: null,
     onChange: (next) => {
       repos = next;
-      titleInput.placeholder = generatedTitle(repos, config.bots);
+      updatePlaceholder();
       if (repos.length > 0) {
         setRepoError(false);
       }
@@ -95,15 +149,21 @@ export function renderDependencyUpdatesForm(
 
   const onSubmit = (event: SubmitEvent): void => {
     event.preventDefault();
+    const bots = chosenBots();
+    setRepoError(repos.length === 0);
+    setBotError(bots.length === 0);
     if (repos.length === 0) {
-      setRepoError(true);
       picker.input.focus();
+      return;
+    }
+    if (bots.length === 0) {
+      botBoxes[0]?.box.input.focus();
       return;
     }
     context.submit(
       parseDependencyUpdatesConfig({
         repos,
-        bots: config.bots,
+        bots,
         title: titleInput.value,
         limit: Number(limitSelect.value),
         groupByRepo: groupByRepo.input.checked,
@@ -120,6 +180,7 @@ export function renderDependencyUpdatesForm(
       hint: 'Leave empty to name the widget after the repositories.',
     }),
     repoField,
+    botField,
     formField({ label: 'Number of pull requests', control: limitSelect }),
     groupByRepo.root,
     h(

@@ -158,6 +158,95 @@ describe('renderDependencyUpdatesForm', () => {
     assert.equal(error?.hidden, false);
   });
 
+  describe('bot choice', () => {
+    const toggle = (name: string, checked: boolean): void => {
+      input(name).checked = checked;
+      input(name).dispatchEvent(new Event('change'));
+    };
+    const botError = (): HTMLElement => {
+      const found = [...target.querySelectorAll<HTMLElement>('.ghx-field__error')].find(
+        (element) => element.textContent === 'Choose at least one bot.',
+      );
+      assert.ok(found);
+      return found;
+    };
+
+    it('checks the configured bots under a legend', async () => {
+      render({ repos: [repo('octo/api')], bots: ['renovate'] });
+      await flush();
+
+      assert.equal(target.querySelector('fieldset legend')?.textContent, 'Pull requests by');
+      assert.equal(input('bot-dependabot').checked, false);
+      assert.equal(input('bot-renovate').checked, true);
+      assert.equal(input('title').placeholder, 'Renovate: octo/api');
+    });
+
+    it('submits the chosen bots and names a single one in the placeholder', async () => {
+      render({ repos: [repo('octo/api')] });
+      await flush();
+      assert.equal(input('bot-dependabot').checked, true);
+      assert.equal(input('bot-renovate').checked, true);
+
+      toggle('bot-renovate', false);
+      assert.equal(input('title').placeholder, 'Dependabot: octo/api');
+      submit();
+
+      assert.deepEqual(submitted.map((config) => config.bots), [['dependabot']]);
+    });
+
+    it('requires at least one bot', async () => {
+      render({ repos: [repo('octo/api')] });
+      await flush();
+      toggle('bot-dependabot', false);
+      toggle('bot-renovate', false);
+      assert.equal(input('title').placeholder, 'Dependency updates: octo/api');
+      assert.equal(botError().hidden, true);
+
+      submit();
+      assert.equal(submitted.length, 0);
+      assert.equal(botError().hidden, false);
+      assert.ok(target.querySelector('fieldset.ghx-field--invalid'));
+      for (const name of ['bot-dependabot', 'bot-renovate']) {
+        assert.equal(input(name).getAttribute('aria-invalid'), 'true');
+        assert.equal(input(name).getAttribute('aria-describedby'), botError().id);
+      }
+      assert.equal(document.activeElement, input('bot-dependabot'));
+
+      toggle('bot-renovate', true);
+      assert.equal(botError().hidden, true);
+      assert.equal(target.querySelector('.ghx-field--invalid'), null);
+      assert.equal(input('bot-dependabot').hasAttribute('aria-invalid'), false);
+      assert.equal(input('bot-renovate').hasAttribute('aria-describedby'), false);
+
+      submit();
+      assert.deepEqual(submitted.map((config) => config.bots), [['renovate']]);
+    });
+
+    it('keeps the error while no bot is checked', async () => {
+      render({ repos: [repo('octo/api')], bots: ['dependabot'] });
+      await flush();
+      toggle('bot-dependabot', false);
+      submit();
+      toggle('bot-renovate', false);
+
+      assert.equal(botError().hidden, false);
+    });
+
+    it('focuses the repositories first when both are missing', async () => {
+      render();
+      await flush();
+      toggle('bot-dependabot', false);
+      toggle('bot-renovate', false);
+      submit();
+
+      const repoInput = target.querySelector<HTMLInputElement>('.ghx-repo-multi-picker input');
+      assert.equal(document.activeElement, repoInput);
+      assert.equal(botError().hidden, false);
+      assert.equal(target.querySelectorAll('.ghx-field--invalid').length, 2);
+      assert.deepEqual(submitted, []);
+    });
+  });
+
   it('labels the repo filter and cancels', async () => {
     render();
     const label = [...target.querySelectorAll('label')].find((element) =>
