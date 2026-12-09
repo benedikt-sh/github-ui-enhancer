@@ -34,6 +34,27 @@
   justify-content: flex-start;
 }
 
+.ghx-dependency-updates__bot {
+  display: inline-block;
+  padding: 0 7px;
+  border: 1px solid var(--borderColor-default, #d1d9e0);
+  border-radius: var(--borderRadius-full, 9999px);
+  font-size: var(--text-body-size-small, 12px);
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.ghx-dependency-updates__bot--dependabot {
+  border-color: var(--borderColor-accent-muted, #54aeff66);
+  color: var(--fgColor-accent, #0969da);
+}
+
+.ghx-dependency-updates__bot--renovate {
+  border-color: var(--borderColor-done-muted, #c297ff66);
+  color: var(--fgColor-done, #8250df);
+}
+
 .ghx-dependency-updates__group + .ghx-dependency-updates__group {
   border-top: 1px solid var(--borderColor-muted, #d1d9e0b3);
 }

@@ -1,6 +1,6 @@
 import { isRecord, isString } from '../../shared/guards.ts';
 import { parseRepoFullName, repoFullName } from '../../shared/repo.ts';
-import type { RepoRef } from '../../shared/types.ts';
+import type { Actor, RepoRef } from '../../shared/types.ts';
 
 export const UPDATES_LIMITS = [5, 10, 20, 50] as const;
 
@@ -18,6 +18,12 @@ export const BOT_NAMES: Readonly<Record<DependencyBot, string>> = {
   dependabot: 'Dependabot',
   renovate: 'Renovate',
 };
+
+/** GraphQL names a GitHub App's bot account like the app, REST adds a "[bot]" suffix. */
+export function botOf(author: Actor | null): DependencyBot | null {
+  const login = author?.login.toLowerCase().replace(/\[bot\]$/, '');
+  return DEPENDENCY_BOTS.find((bot) => bot === login) ?? null;
+}
 
 export const DEFAULT_TITLE = 'Dependency updates';
 

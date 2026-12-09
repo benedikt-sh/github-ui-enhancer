@@ -11,6 +11,12 @@ export const DEPENDABOT = {
   url: 'https://github.com/apps/dependabot',
 };
 
+export const RENOVATE = {
+  login: 'renovate',
+  avatarUrl: 'https://avatars.githubusercontent.com/in/2740',
+  url: 'https://github.com/apps/renovate',
+};
+
 export function repo(fullName: string): RepoRef {
   const [owner = '', name = ''] = fullName.split('/');
   return { owner, name };

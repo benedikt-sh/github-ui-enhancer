@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 
 import {
   BOT_NAMES,
+  botOf,
   DEFAULT_TITLE,
   DEPENDENCY_BOTS,
   defaultDependencyUpdatesConfig,
@@ -111,6 +112,23 @@ describe('parseBots', () => {
       DEPENDENCY_BOTS.map((bot) => BOT_NAMES[bot]),
       ['Dependabot', 'Renovate'],
     );
+  });
+});
+
+describe('botOf', () => {
+  const actor = (login: string) => ({ login, avatarUrl: '', url: '' });
+
+  it('recognizes the bot accounts with and without the REST suffix', () => {
+    assert.equal(botOf(actor('dependabot')), 'dependabot');
+    assert.equal(botOf(actor('renovate')), 'renovate');
+    assert.equal(botOf(actor('dependabot[bot]')), 'dependabot');
+    assert.equal(botOf(actor('Renovate[bot]')), 'renovate');
+  });
+
+  it('returns null for other and deleted authors', () => {
+    assert.equal(botOf(actor('octocat')), null);
+    assert.equal(botOf(actor('renovate-bot')), null);
+    assert.equal(botOf(null), null);
   });
 });
 

@@ -13,6 +13,7 @@ import { DEPENDENCY_BOTS, defaultDependencyUpdatesConfig } from './dependency-up
 import type { DependencyUpdatesConfig } from './dependency-updates-config.ts';
 import { dependencyUpdatesQuery, dependencyUpdatesSearchUrl } from './dependency-updates-search.ts';
 import {
+  botBadge,
   botNames,
   emptyTitle,
   groupByRepo,
@@ -25,6 +26,7 @@ import {
   flush,
   NOW,
   pullRequest,
+  RENOVATE,
   repo,
   repoSummary,
   typeInto,
@@ -59,6 +61,20 @@ describe('groupByRepo', () => {
         [repo('octo/api'), ['B']],
       ],
     );
+  });
+});
+
+describe('botBadge', () => {
+  it('names the bot that opened the pull request', () => {
+    const badge = botBadge(pullRequest({ author: RENOVATE }));
+    assert.equal(badge?.textContent, 'Renovate');
+    assert.equal(badge?.title, 'Opened by Renovate');
+    assert.ok(badge?.classList.contains('ghx-dependency-updates__bot--renovate'));
+    assert.equal(botBadge(pullRequest())?.textContent, 'Dependabot');
+  });
+
+  it('shows nothing for other authors', () => {
+    assert.equal(botBadge(pullRequest({ author: null })), null);
   });
 });
 
@@ -170,6 +186,34 @@ describe('mountDependencyUpdates', () => {
     assert.equal(all?.getAttribute('href'), dependencyUpdatesSearchUrl(DEPENDENCY_BOTS, REPOS));
     assert.equal(target.querySelector('.ghx-dependency-updates__stale'), null);
     assert.equal(target.querySelector('.ghx-dependency-updates__errors'), null);
+  });
+
+  it('marks every row with the bot that opened it', async () => {
+    mount();
+    await answer(
+      0,
+      dataResult([
+        pullRequest({ id: 'A' }),
+        pullRequest({ id: 'B', author: RENOVATE }),
+        pullRequest({ id: 'C', author: null }),
+      ]),
+    );
+
+    const badges = [...target.querySelectorAll('.ghx-row')].map(
+      (row) => row.querySelector('.ghx-dependency-updates__bot')?.textContent ?? null,
+    );
+    assert.deepEqual(badges, ['Dependabot', 'Renovate', null]);
+  });
+
+  it('marks grouped rows with their bot too', async () => {
+    mount({ groupByRepo: true });
+    await answer(0, dataResult([pullRequest({ id: 'A', author: RENOVATE })]));
+
+    assert.equal(
+      target.querySelector('.ghx-dependency-updates__group .ghx-dependency-updates__bot')
+        ?.textContent,
+      'Renovate',
+    );
   });
 
   it('groups rows by repository with a header and count', async () => {

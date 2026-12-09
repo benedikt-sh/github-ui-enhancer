@@ -11,7 +11,7 @@ import { pullRequestRow } from '../../ui/pull-request-row.ts';
 import { itemList, link, repoLink } from '../../ui/row.ts';
 import { emptyState, errorState, loadingState } from '../../ui/states.ts';
 import { relativeTime } from '../../ui/time.ts';
-import { BOT_NAMES, repoKey } from './dependency-updates-config.ts';
+import { BOT_NAMES, botOf, repoKey } from './dependency-updates-config.ts';
 import type { DependencyBot, DependencyUpdatesConfig } from './dependency-updates-config.ts';
 import {
   dependencyUpdatesSearchUrl,
@@ -25,6 +25,22 @@ export function botNames(bots: readonly DependencyBot[], conjunction: 'and' | 'o
   const names = bots.map((bot) => BOT_NAMES[bot]);
   const last = names.pop();
   return names.length === 0 ? (last ?? '') : `${names.join(', ')} ${conjunction} ${last}`;
+}
+
+/** Null for pull requests of other authors, which the search does not return anyway. */
+export function botBadge(pr: PullRequestItem): HTMLSpanElement | null {
+  const bot = botOf(pr.author);
+  if (bot === null) {
+    return null;
+  }
+  return h(
+    'span',
+    {
+      className: ['ghx-dependency-updates__bot', `ghx-dependency-updates__bot--${bot}`],
+      title: `Opened by ${BOT_NAMES[bot]}`,
+    },
+    BOT_NAMES[bot],
+  );
 }
 
 export function emptyTitle(bots: readonly DependencyBot[]): string {
@@ -150,7 +166,9 @@ function groupedList(items: readonly PullRequestItem[], now: Date): HTMLDivEleme
           ),
         ),
         itemList(
-          group.items.map((pr) => pullRequestRow(pr, { now, showRepo: false })),
+          group.items.map((pr) =>
+            pullRequestRow(pr, { now, showRepo: false, badge: botBadge(pr) }),
+          ),
           { label: `Pull requests in ${repoFullName(group.repo)}` },
         ),
       ),
@@ -174,7 +192,7 @@ function renderView(view: ListView, options: RenderOptions): Node[] {
   const list = config.groupByRepo
     ? groupedList(items, now)
     : itemList(
-        items.map((pr) => pullRequestRow(pr, { now, showRepo: true })),
+        items.map((pr) => pullRequestRow(pr, { now, showRepo: true, badge: botBadge(pr) })),
         { label: 'Dependency update pull requests' },
       );
   return [
