@@ -25,8 +25,8 @@ export function createDependencyUpdatesWidget(
   const clock = options.now ?? (() => new Date());
   return {
     type: DEPENDENCY_UPDATES_TYPE,
-    title: 'Dependabot pull requests',
-    description: 'Open Dependabot pull requests of selected repositories.',
+    title: 'Dependency updates',
+    description: 'Open Dependabot and Renovate pull requests of selected repositories.',
     singleton: false,
     legacyTypes: LEGACY_TYPES,
     presets: [],

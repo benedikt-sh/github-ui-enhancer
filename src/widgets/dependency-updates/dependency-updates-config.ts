@@ -10,10 +10,21 @@ export const DEFAULT_UPDATES_LIMIT: UpdatesLimit = 10;
 
 export const MAX_REPOS = 30;
 
-export const DEFAULT_TITLE = 'Dependabot pull requests';
+export const DEPENDENCY_BOTS = ['dependabot', 'renovate'] as const;
+
+export type DependencyBot = (typeof DEPENDENCY_BOTS)[number];
+
+export const BOT_NAMES: Readonly<Record<DependencyBot, string>> = {
+  dependabot: 'Dependabot',
+  renovate: 'Renovate',
+};
+
+export const DEFAULT_TITLE = 'Dependency updates';
 
 export interface DependencyUpdatesConfig {
   readonly repos: readonly RepoRef[];
+  /** Never empty, in the order of {@link DEPENDENCY_BOTS}. */
+  readonly bots: readonly DependencyBot[];
   /** Custom widget title, null derives it from the repositories. */
   readonly title: string | null;
   readonly limit: UpdatesLimit;
@@ -21,7 +32,13 @@ export interface DependencyUpdatesConfig {
 }
 
 export function defaultDependencyUpdatesConfig(): DependencyUpdatesConfig {
-  return { repos: [], title: null, limit: DEFAULT_UPDATES_LIMIT, groupByRepo: false };
+  return {
+    repos: [],
+    bots: [...DEPENDENCY_BOTS],
+    title: null,
+    limit: DEFAULT_UPDATES_LIMIT,
+    groupByRepo: false,
+  };
 }
 
 export function isUpdatesLimit(value: unknown): value is UpdatesLimit {
@@ -68,6 +85,16 @@ export function parseRepos(value: unknown): RepoRef[] {
   return repos;
 }
 
+/**
+ * Falls back to all bots when none is left, e.g. for configs from before Renovate was
+ * supported.
+ */
+export function parseBots(value: unknown): DependencyBot[] {
+  const entries: readonly unknown[] = Array.isArray(value) ? value : [];
+  const bots = DEPENDENCY_BOTS.filter((bot) => entries.includes(bot));
+  return bots.length > 0 ? bots : [...DEPENDENCY_BOTS];
+}
+
 export function normalizeTitle(value: unknown): string | null {
   if (!isString(value)) {
     return null;
@@ -84,22 +111,29 @@ export function parseDependencyUpdatesConfig(raw: unknown): DependencyUpdatesCon
   const { limit, groupByRepo } = raw;
   return {
     repos: parseRepos(raw['repos']),
+    bots: parseBots(raw['bots']),
     title: normalizeTitle(raw['title']),
     limit: isUpdatesLimit(limit) ? limit : defaults.limit,
     groupByRepo: typeof groupByRepo === 'boolean' ? groupByRepo : defaults.groupByRepo,
   };
 }
 
-export function generatedTitle(repos: readonly RepoRef[]): string {
+function titlePrefix(bots: readonly DependencyBot[]): string {
+  const [only, ...others] = bots;
+  return only !== undefined && others.length === 0 ? BOT_NAMES[only] : DEFAULT_TITLE;
+}
+
+export function generatedTitle(repos: readonly RepoRef[], bots: readonly DependencyBot[]): string {
+  const prefix = titlePrefix(bots);
   const [first] = repos;
   if (first === undefined) {
-    return DEFAULT_TITLE;
+    return prefix;
   }
   return repos.length === 1
-    ? `Dependabot: ${repoFullName(first)}`
-    : `Dependabot: ${repos.length} repositories`;
+    ? `${prefix}: ${repoFullName(first)}`
+    : `${prefix}: ${repos.length} repositories`;
 }
 
 export function dependencyUpdatesTitle(config: DependencyUpdatesConfig): string {
-  return config.title ?? generatedTitle(config.repos);
+  return config.title ?? generatedTitle(config.repos, config.bots);
 }

@@ -10,7 +10,13 @@ import {
   DEPENDENCY_UPDATES_TYPE,
   dependencyUpdatesWidget,
 } from './dependency-updates-widget.ts';
-import { createTestContext, flush, NOW, pullRequest, repoSummary } from './dependency-updates.fixture.ts';
+import {
+  createTestContext,
+  flush,
+  NOW,
+  pullRequest,
+  repoSummary,
+} from './dependency-updates.fixture.ts';
 
 let dom: DomEnvironment;
 
@@ -27,7 +33,7 @@ describe('dependencyUpdatesWidget', () => {
     assert.equal(dependencyUpdatesWidget.type, DEPENDENCY_UPDATES_TYPE);
     assert.equal(dependencyUpdatesWidget.type, 'dependency-updates');
     assert.deepEqual(dependencyUpdatesWidget.legacyTypes, ['dependabot-prs']);
-    assert.equal(dependencyUpdatesWidget.title, 'Dependabot pull requests');
+    assert.equal(dependencyUpdatesWidget.title, 'Dependency updates');
     assert.equal(dependencyUpdatesWidget.singleton, false);
     assert.deepEqual(dependencyUpdatesWidget.presets, []);
     assert.deepEqual(dependencyUpdatesWidget.defaultConfig().repos, []);
@@ -36,11 +42,15 @@ describe('dependencyUpdatesWidget', () => {
 
   it('parses configs and derives instance titles through the erased definition', () => {
     const erased = eraseWidget(dependencyUpdatesWidget);
-    assert.equal(erased.instanceTitle(null), 'Dependabot pull requests');
-    assert.equal(erased.instanceTitle({ repos: ['octo/api'] }), 'Dependabot: octo/api');
+    assert.equal(erased.instanceTitle(null), 'Dependency updates');
+    assert.equal(erased.instanceTitle({ repos: ['octo/api'] }), 'Dependency updates: octo/api');
     assert.equal(
       erased.instanceTitle({ repos: ['octo/api', 'octo/web', 'acme/x'] }),
-      'Dependabot: 3 repositories',
+      'Dependency updates: 3 repositories',
+    );
+    assert.equal(
+      erased.instanceTitle({ repos: ['octo/api'], bots: ['dependabot'] }),
+      'Dependabot: octo/api',
     );
     assert.equal(erased.instanceTitle({ repos: ['octo/api'], title: 'Mine' }), 'Mine');
   });

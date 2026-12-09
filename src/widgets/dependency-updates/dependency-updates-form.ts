@@ -28,7 +28,7 @@ export function renderDependencyUpdatesForm(
   const titleInput = textInput({
     name: 'title',
     value: config.title ?? '',
-    placeholder: generatedTitle(repos),
+    placeholder: generatedTitle(repos, config.bots),
   });
 
   const inputId = uniqueId('ghx-dependency-updates-repos');
@@ -61,7 +61,7 @@ export function renderDependencyUpdatesForm(
     onOpenSettings: null,
     onChange: (next) => {
       repos = next;
-      titleInput.placeholder = generatedTitle(repos);
+      titleInput.placeholder = generatedTitle(repos, config.bots);
       if (repos.length > 0) {
         setRepoError(false);
       }
@@ -103,6 +103,7 @@ export function renderDependencyUpdatesForm(
     context.submit(
       parseDependencyUpdatesConfig({
         repos,
+        bots: config.bots,
         title: titleInput.value,
         limit: Number(limitSelect.value),
         groupByRepo: groupByRepo.input.checked,

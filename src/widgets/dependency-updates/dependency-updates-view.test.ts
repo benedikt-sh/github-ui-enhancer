@@ -9,10 +9,15 @@ import type { DataResult } from '../../shared/data.ts';
 import { ApiError } from '../../shared/errors.ts';
 import type { PullRequestItem, RepoRef } from '../../shared/types.ts';
 import type { Dispose } from '../../shared/widget.ts';
-import { defaultDependencyUpdatesConfig } from './dependency-updates-config.ts';
+import { DEPENDENCY_BOTS, defaultDependencyUpdatesConfig } from './dependency-updates-config.ts';
 import type { DependencyUpdatesConfig } from './dependency-updates-config.ts';
 import { dependencyUpdatesQuery, dependencyUpdatesSearchUrl } from './dependency-updates-search.ts';
-import { EMPTY_TITLE, groupByRepo, mountDependencyUpdates } from './dependency-updates-view.ts';
+import {
+  botNames,
+  emptyTitle,
+  groupByRepo,
+  mountDependencyUpdates,
+} from './dependency-updates-view.ts';
 import {
   buttonByText,
   createTestContext,
@@ -53,6 +58,26 @@ describe('groupByRepo', () => {
         [repo('acme/web'), ['A', 'C']],
         [repo('octo/api'), ['B']],
       ],
+    );
+  });
+});
+
+describe('botNames and emptyTitle', () => {
+  it('lists the bot names in a sentence', () => {
+    assert.equal(botNames(['dependabot'], 'or'), 'Dependabot');
+    assert.equal(botNames(DEPENDENCY_BOTS, 'or'), 'Dependabot or Renovate');
+    assert.equal(botNames(DEPENDENCY_BOTS, 'and'), 'Dependabot and Renovate');
+    assert.equal(botNames([], 'and'), '');
+  });
+
+  it('names the searched bots when nothing was found', () => {
+    assert.equal(
+      emptyTitle(DEPENDENCY_BOTS),
+      'No open Dependabot or Renovate pull requests in the selected repositories',
+    );
+    assert.equal(
+      emptyTitle(['renovate']),
+      'No open Renovate pull requests in the selected repositories',
     );
   });
 });
@@ -114,9 +139,12 @@ describe('mountDependencyUpdates', () => {
     mount({ limit: 20 });
 
     assert.equal(root().getAttribute('aria-busy'), 'true');
-    assert.equal(target.querySelector('.ghx-state--loading')?.textContent, 'Loading pull requests...');
+    assert.equal(
+      target.querySelector('.ghx-state--loading')?.textContent,
+      'Loading pull requests...',
+    );
     assert.deepEqual(data.callsTo('searchPullRequests'), [
-      [dependencyUpdatesQuery(REPOS), { limit: 20, forceRefresh: false }],
+      [dependencyUpdatesQuery(DEPENDENCY_BOTS, REPOS), { limit: 20, forceRefresh: false }],
     ]);
   });
 
@@ -135,11 +163,11 @@ describe('mountDependencyUpdates', () => {
     assert.equal(target.querySelectorAll('.ghx-row__repo').length, 2);
     assert.equal(
       target.querySelector('ul.ghx-list')?.getAttribute('aria-label'),
-      'Dependabot pull requests',
+      'Dependency update pull requests',
     );
     const all = target.querySelector<HTMLAnchorElement>('.ghx-dependency-updates__footer a');
     assert.equal(all?.textContent, 'View on GitHub');
-    assert.equal(all?.getAttribute('href'), dependencyUpdatesSearchUrl(REPOS));
+    assert.equal(all?.getAttribute('href'), dependencyUpdatesSearchUrl(DEPENDENCY_BOTS, REPOS));
     assert.equal(target.querySelector('.ghx-dependency-updates__stale'), null);
     assert.equal(target.querySelector('.ghx-dependency-updates__errors'), null);
   });
@@ -187,15 +215,27 @@ describe('mountDependencyUpdates', () => {
     mount();
     await answer(0, dataResult([]));
 
-    assert.equal(stateTitle(), EMPTY_TITLE);
+    assert.equal(stateTitle(), emptyTitle(DEPENDENCY_BOTS));
     assert.ok(target.querySelector('.ghx-dependency-updates__footer a'));
+  });
+
+  it('searches and links only the chosen bots', async () => {
+    mount({ bots: ['renovate'] });
+    assert.deepEqual(data.callsTo('searchPullRequests'), [
+      [dependencyUpdatesQuery(['renovate'], REPOS), { limit: 10, forceRefresh: false }],
+    ]);
+    await answer(0, dataResult([]));
+
+    assert.equal(stateTitle(), emptyTitle(['renovate']));
+    const all = target.querySelector<HTMLAnchorElement>('.ghx-dependency-updates__footer a');
+    assert.equal(all?.getAttribute('href'), dependencyUpdatesSearchUrl(['renovate'], REPOS));
   });
 
   it('shows errors without data with settings and retry', async () => {
     mount();
     await answer(0, dataResult([], { errors: [{ kind: 'unauthorized', message: 'bad' }] }));
 
-    assert.equal(stateTitle(), 'Could not load Dependabot pull requests');
+    assert.equal(stateTitle(), 'Could not load dependency updates');
     buttonByText(target, 'Open settings').click();
     assert.equal(test.openOptionsCalls(), 1);
 
@@ -207,7 +247,9 @@ describe('mountDependencyUpdates', () => {
     mount();
     await answer(
       0,
-      dataResult([pullRequest()], { errors: [{ kind: 'forbidden', message: 'no', owner: 'acme' }] }),
+      dataResult([pullRequest()], {
+        errors: [{ kind: 'forbidden', message: 'no', owner: 'acme' }],
+      }),
     );
 
     const errors = target.querySelector('.ghx-dependency-updates__errors');
@@ -223,7 +265,7 @@ describe('mountDependencyUpdates', () => {
     mount();
     await fail(0, new ApiError({ kind: 'network', message: 'offline' }));
 
-    assert.equal(stateTitle(), 'Could not load Dependabot pull requests');
+    assert.equal(stateTitle(), 'Could not load dependency updates');
     assert.equal(root().hasAttribute('aria-busy'), false);
     assert.throws(() => buttonByText(target, 'Open settings'));
     buttonByText(target, 'Retry').click();
@@ -243,7 +285,10 @@ describe('mountDependencyUpdates', () => {
       target.querySelector('.ghx-dependency-updates__errors .ghx-state__title')?.textContent,
       'Could not refresh pull requests',
     );
-    assert.equal(target.querySelector('.ghx-dependency-updates__stale time')?.textContent, '1 hour ago');
+    assert.equal(
+      target.querySelector('.ghx-dependency-updates__stale time')?.textContent,
+      '1 hour ago',
+    );
   });
 
   it('shows a stale marker for stale data', async () => {
@@ -309,7 +354,7 @@ describe('mountDependencyUpdates', () => {
       assert.equal(data.callsTo('searchPullRequests').length, 0);
       assert.match(
         target.querySelector('.ghx-dependency-updates__intro')?.textContent ?? '',
-        /Choose the repositories/,
+        /^Choose the repositories whose open Dependabot and Renovate pull requests/,
       );
       const show = buttonByText(target, 'Show pull requests');
       assert.equal(show.disabled, true);
@@ -336,7 +381,10 @@ describe('mountDependencyUpdates', () => {
       assert.equal(target.querySelector('.ghx-repo-multi-picker'), null);
       assert.ok(target.querySelector('.ghx-state--loading'));
       assert.deepEqual(data.callsTo('searchPullRequests'), [
-        [dependencyUpdatesQuery(test.saved[0]?.repos ?? []), { limit: 10, forceRefresh: false }],
+        [
+          dependencyUpdatesQuery(DEPENDENCY_BOTS, test.saved[0]?.repos ?? []),
+          { limit: 10, forceRefresh: false },
+        ],
       ]);
       await answer(0, dataResult([pullRequest()]));
       assert.equal(titles().length, 1);

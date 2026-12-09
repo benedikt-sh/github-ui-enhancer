@@ -9,7 +9,14 @@ import type { ConfigFormContext } from '../../shared/widget.ts';
 import { defaultDependencyUpdatesConfig } from './dependency-updates-config.ts';
 import type { DependencyUpdatesConfig } from './dependency-updates-config.ts';
 import { renderDependencyUpdatesForm } from './dependency-updates-form.ts';
-import { buttonByText, flush, NOW, repo, repoSummary, typeInto } from './dependency-updates.fixture.ts';
+import {
+  buttonByText,
+  flush,
+  NOW,
+  repo,
+  repoSummary,
+  typeInto,
+} from './dependency-updates.fixture.ts';
 
 let dom: DomEnvironment;
 
@@ -77,7 +84,7 @@ describe('renderDependencyUpdatesForm', () => {
     await flush();
 
     assert.equal(input('title').value, 'Deps');
-    assert.equal(input('title').placeholder, 'Dependabot: octo/api');
+    assert.equal(input('title').placeholder, 'Dependency updates: octo/api');
     assert.equal(target.querySelector<HTMLSelectElement>('[name="limit"]')?.value, '20');
     assert.equal(input('groupByRepo').checked, true);
     assert.deepEqual(
@@ -87,7 +94,13 @@ describe('renderDependencyUpdatesForm', () => {
 
     submit();
     assert.deepEqual(submitted, [
-      { repos: [repo('octo/api')], title: 'Deps', limit: 20, groupByRepo: true },
+      {
+        repos: [repo('octo/api')],
+        bots: ['dependabot', 'renovate'],
+        title: 'Deps',
+        limit: 20,
+        groupByRepo: true,
+      },
     ]);
   });
 
@@ -96,7 +109,7 @@ describe('renderDependencyUpdatesForm', () => {
     await flush();
 
     option('acme/web').click();
-    assert.equal(input('title').placeholder, 'Dependabot: 2 repositories');
+    assert.equal(input('title').placeholder, 'Dependency updates: 2 repositories');
     input('title').value = '   ';
     const limit = target.querySelector<HTMLSelectElement>('[name="limit"]');
     assert.ok(limit);
@@ -107,6 +120,7 @@ describe('renderDependencyUpdatesForm', () => {
     assert.deepEqual(submitted, [
       {
         repos: [repo('octo/api'), repo('acme/web')],
+        bots: ['dependabot', 'renovate'],
         title: null,
         limit: 50,
         groupByRepo: true,
@@ -121,7 +135,7 @@ describe('renderDependencyUpdatesForm', () => {
     assert.ok(repoInput);
     const error = target.querySelector<HTMLElement>('.ghx-field__error');
     assert.equal(error?.hidden, true);
-    assert.equal(input('title').placeholder, 'Dependabot pull requests');
+    assert.equal(input('title').placeholder, 'Dependency updates');
 
     submit();
     assert.deepEqual(submitted, []);

@@ -11,14 +11,25 @@ import { pullRequestRow } from '../../ui/pull-request-row.ts';
 import { itemList, link, repoLink } from '../../ui/row.ts';
 import { emptyState, errorState, loadingState } from '../../ui/states.ts';
 import { relativeTime } from '../../ui/time.ts';
-import { repoKey } from './dependency-updates-config.ts';
-import type { DependencyUpdatesConfig } from './dependency-updates-config.ts';
-import { dependencyUpdatesSearchUrl, searchDependencyUpdates } from './dependency-updates-search.ts';
+import { BOT_NAMES, repoKey } from './dependency-updates-config.ts';
+import type { DependencyBot, DependencyUpdatesConfig } from './dependency-updates-config.ts';
+import {
+  dependencyUpdatesSearchUrl,
+  searchDependencyUpdates,
+} from './dependency-updates-search.ts';
 import { repoMultiPicker } from './repo-multi-picker.ts';
 
 export type Clock = () => Date;
 
-export const EMPTY_TITLE = 'No open Dependabot pull requests in the selected repositories';
+export function botNames(bots: readonly DependencyBot[], conjunction: 'and' | 'or'): string {
+  const names = bots.map((bot) => BOT_NAMES[bot]);
+  const last = names.pop();
+  return names.length === 0 ? (last ?? '') : `${names.join(', ')} ${conjunction} ${last}`;
+}
+
+export function emptyTitle(bots: readonly DependencyBot[]): string {
+  return `No open ${botNames(bots, 'or')} pull requests in the selected repositories`;
+}
 
 interface ListView {
   readonly items: readonly PullRequestItem[];
@@ -97,7 +108,7 @@ function footer(view: ListView, options: RenderOptions): HTMLDivElement {
     'div',
     { className: 'ghx-dependency-updates__footer' },
     view.staleFetchedAt === null ? null : staleMarker(view.staleFetchedAt, options.now),
-    link('View on GitHub', dependencyUpdatesSearchUrl(options.config.repos), [
+    link('View on GitHub', dependencyUpdatesSearchUrl(options.config.bots, options.config.repos), [
       'ghx-link',
       'ghx-dependency-updates__all',
     ]),
@@ -152,8 +163,8 @@ function renderView(view: ListView, options: RenderOptions): Node[] {
   if (view.items.length === 0) {
     const state =
       view.errors.length > 0
-        ? errorBlock(view, options, 'Could not load Dependabot pull requests')
-        : emptyState({ icon: 'git-pull-request', title: EMPTY_TITLE });
+        ? errorBlock(view, options, 'Could not load dependency updates')
+        : emptyState({ icon: 'git-pull-request', title: emptyTitle(config.bots) });
     return [state, footer(view, options)];
   }
   const errorTitle = view.failed
@@ -164,11 +175,15 @@ function renderView(view: ListView, options: RenderOptions): Node[] {
     ? groupedList(items, now)
     : itemList(
         items.map((pr) => pullRequestRow(pr, { now, showRepo: true })),
-        { label: 'Dependabot pull requests' },
+        { label: 'Dependency update pull requests' },
       );
   return [
     view.errors.length > 0
-      ? h('div', { className: 'ghx-dependency-updates__errors' }, errorBlock(view, options, errorTitle))
+      ? h(
+          'div',
+          { className: 'ghx-dependency-updates__errors' },
+          errorBlock(view, options, errorTitle),
+        )
       : null,
     list,
     footer(view, options),
@@ -197,7 +212,9 @@ export function mountDependencyUpdates(
   const request = async (forceRefresh: boolean): Promise<Outcome> => {
     try {
       const options = { limit: config.limit, forceRefresh, now: clock };
-      return { result: await searchDependencyUpdates(context.data, config.repos, options) };
+      return {
+        result: await searchDependencyUpdates(context.data, config.bots, config.repos, options),
+      };
     } catch (error) {
       return { error: toApiErrorInfo(error) };
     }
@@ -271,7 +288,8 @@ export function mountDependencyUpdates(
         h(
           'p',
           { className: 'ghx-dependency-updates__intro' },
-          'Choose the repositories whose open Dependabot pull requests this widget shows.',
+          `Choose the repositories whose open ${botNames(config.bots, 'and')} pull requests ` +
+            'this widget shows.',
         ),
         picker.root,
         h('div', { className: 'ghx-dependency-updates__setup-actions' }, show),

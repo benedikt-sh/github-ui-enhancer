@@ -2,16 +2,17 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { createFakeWidgetData, dataResult } from '../../../test/fakes/widget-data.ts';
+import { scopeSearchQuery } from '../../background/data/search-scope.ts';
 import { ApiError } from '../../shared/errors.ts';
 import type { RepoRef } from '../../shared/types.ts';
+import { DEPENDENCY_BOTS } from './dependency-updates-config.ts';
 import {
+  BASE_QUERY,
   chunkRepos,
   DATA_LAYER_PREFIX,
   dependencyUpdatesQuery,
   dependencyUpdatesSearchUrl,
-  BASE_QUERY,
   MAX_QUERY_LENGTH,
-  SCOPE_RESERVE,
   searchDependencyUpdates,
   sentQueryLength,
 } from './dependency-updates-search.ts';
@@ -19,6 +20,8 @@ import { NOW, pullRequest, repo } from './dependency-updates.fixture.ts';
 
 const now = (): Date => NOW;
 const options = { limit: 10, forceRefresh: false, now };
+const BOTS = DEPENDENCY_BOTS;
+const BOTH_AUTHORS = 'author:app/dependabot author:app/renovate';
 
 /** Owner with the maximum login length of 39 and an 80 character name. */
 function longRepo(index: number): RepoRef {
@@ -29,41 +32,57 @@ function longRepo(index: number): RepoRef {
 }
 
 describe('dependencyUpdatesQuery', () => {
-  it('appends a repo qualifier per repository', () => {
+  it('appends an author qualifier per bot and a repo qualifier per repository', () => {
     assert.equal(
-      dependencyUpdatesQuery([repo('octo/api'), repo('acme/web')]),
-      `${BASE_QUERY} repo:octo/api repo:acme/web`,
+      dependencyUpdatesQuery(BOTS, [repo('octo/api'), repo('acme/web')]),
+      `${BASE_QUERY} ${BOTH_AUTHORS} repo:octo/api repo:acme/web`,
     );
-    assert.equal(dependencyUpdatesQuery([]), BASE_QUERY);
+    assert.equal(dependencyUpdatesQuery(BOTS, []), `${BASE_QUERY} ${BOTH_AUTHORS}`);
   });
 
-  it('only finds open, unarchived Dependabot pull requests, newest first', () => {
+  it('searches only the chosen bots', () => {
     assert.equal(
-      BASE_QUERY,
-      'is:open archived:false author:app/dependabot sort:updated-desc',
+      dependencyUpdatesQuery(['renovate'], [repo('octo/api')]),
+      `${BASE_QUERY} author:app/renovate repo:octo/api`,
     );
+    assert.equal(
+      dependencyUpdatesQuery(['dependabot'], [repo('octo/api')]),
+      `${BASE_QUERY} author:app/dependabot repo:octo/api`,
+    );
+  });
+
+  it('only finds open, unarchived pull requests, newest first', () => {
+    assert.equal(BASE_QUERY, 'is:open archived:false sort:updated-desc');
+  });
+
+  it('names its repositories, so the data layer does not extend it', () => {
+    const query = `${DATA_LAYER_PREFIX}${dependencyUpdatesQuery(BOTS, [repo('octo/api')])}`;
+    const orgToken = { id: 'a', secret: 's', owner: 'acme', login: 'alice' };
+    const personalToken = { id: 'p', secret: 's', owner: 'alice', login: 'alice' };
+    const tokens = [orgToken, personalToken];
+    assert.equal(scopeSearchQuery(query, orgToken, tokens), query);
+    assert.equal(scopeSearchQuery(query, personalToken, tokens), query);
   });
 });
 
 describe('sentQueryLength', () => {
-  it('counts the prefix of the data layer and the reserve for its org scope', () => {
+  it('counts the prefix of the data layer', () => {
     const repos = [repo('octo/api')];
     assert.equal(
-      sentQueryLength(repos),
-      DATA_LAYER_PREFIX.length + dependencyUpdatesQuery(repos).length + SCOPE_RESERVE,
+      sentQueryLength(BOTS, repos),
+      DATA_LAYER_PREFIX.length + dependencyUpdatesQuery(BOTS, repos).length,
     );
-    assert.equal(SCOPE_RESERVE, 44);
   });
 });
 
 describe('chunkRepos', () => {
   it('returns no chunks without repos', () => {
-    assert.deepEqual(chunkRepos([]), []);
+    assert.deepEqual(chunkRepos(BOTS, []), []);
   });
 
   it('keeps short repo lists in one chunk', () => {
     const repos = [repo('octo/api'), repo('octo/web'), repo('acme/tools')];
-    assert.deepEqual(chunkRepos(repos), [repos]);
+    assert.deepEqual(chunkRepos(BOTS, repos), [repos]);
   });
 
   it('splits long repo names into chunks below the query limit, keeping the order', () => {
@@ -71,48 +90,73 @@ describe('chunkRepos', () => {
       owner: `organization-${index}`,
       name: `a-rather-long-repository-name-${index}`,
     }));
-    const chunks = chunkRepos(repos);
+    const chunks = chunkRepos(BOTS, repos);
 
     assert.ok(chunks.length > 1);
     assert.deepEqual(chunks.flat(), repos);
     for (const chunk of chunks) {
-      const sent = `${DATA_LAYER_PREFIX}${dependencyUpdatesQuery(chunk)}`;
-      assert.ok(sent.length + SCOPE_RESERVE < MAX_QUERY_LENGTH, `${sent.length} too long`);
+      const sent = `${DATA_LAYER_PREFIX}${dependencyUpdatesQuery(BOTS, chunk)}`;
+      assert.ok(sent.length < MAX_QUERY_LENGTH, `${sent.length} too long`);
     }
     // Greedy: adding the first repo of the next chunk would exceed the limit.
     for (let index = 0; index < chunks.length - 1; index += 1) {
       const next = chunks[index + 1]?.[0];
       assert.ok(next);
-      assert.ok(sentQueryLength([...(chunks[index] ?? []), next]) >= MAX_QUERY_LENGTH);
+      assert.ok(sentQueryLength(BOTS, [...(chunks[index] ?? []), next]) >= MAX_QUERY_LENGTH);
     }
+  });
+
+  it('fits more repos into a chunk when fewer bots are searched', () => {
+    const repos = Array.from({ length: 30 }, (_, index) =>
+      repo(`octo/repo-${String(index).padStart(2, '0')}`),
+    );
+    const both = chunkRepos(BOTS, repos);
+    const renovateOnly = chunkRepos(['renovate'], repos);
+
+    assert.ok((renovateOnly[0]?.length ?? 0) > (both[0]?.length ?? 0));
+    assert.deepEqual(renovateOnly.flat(), repos);
   });
 
   it('puts repos with maximum length names into chunks of their own', () => {
     const repos = [longRepo(1), longRepo(2), longRepo(3)];
     for (const entry of repos) {
-      assert.ok(sentQueryLength([entry]) < MAX_QUERY_LENGTH);
+      assert.ok(sentQueryLength(BOTS, [entry]) < MAX_QUERY_LENGTH);
     }
-    assert.deepEqual(chunkRepos(repos), [[longRepo(1)], [longRepo(2)], [longRepo(3)]]);
+    assert.deepEqual(chunkRepos(BOTS, repos), [[longRepo(1)], [longRepo(2)], [longRepo(3)]]);
+  });
+
+  it('fits the longest possible repository alone with every bot', () => {
+    const longest = { owner: 'o'.repeat(39), name: 'n'.repeat(100) };
+    assert.ok(sentQueryLength(BOTS, [longest]) < MAX_QUERY_LENGTH);
   });
 
   it('still sends a repo that does not fit even alone', () => {
     const repos = [repo('octo/api'), repo('octo/web')];
-    assert.deepEqual(chunkRepos(repos, 10), [[repo('octo/api')], [repo('octo/web')]]);
+    assert.deepEqual(chunkRepos(BOTS, repos, 10), [[repo('octo/api')], [repo('octo/web')]]);
   });
 
   it('splits exactly at the limit', () => {
     const two = [repo('octo/api'), repo('octo/web')];
-    assert.deepEqual(chunkRepos(two, sentQueryLength(two) + 1), [two]);
-    assert.deepEqual(chunkRepos(two, sentQueryLength(two)), [[two[0]], [two[1]]]);
+    assert.deepEqual(chunkRepos(BOTS, two, sentQueryLength(BOTS, two) + 1), [two]);
+    assert.deepEqual(chunkRepos(BOTS, two, sentQueryLength(BOTS, two)), [[two[0]], [two[1]]]);
   });
 });
 
 describe('dependencyUpdatesSearchUrl', () => {
-  it('links to the pull request search of all repositories', () => {
+  it('links to the global pull request search of all bots and repositories', () => {
     assert.equal(
-      dependencyUpdatesSearchUrl([repo('octo/api'), repo('acme/web')]),
-      'https://github.com/pulls?q=is%3Apr%20is%3Aopen%20archived%3Afalse%20author%3Aapp%2Fdependabot' +
-        '%20sort%3Aupdated-desc%20repo%3Aocto%2Fapi%20repo%3Aacme%2Fweb',
+      dependencyUpdatesSearchUrl(BOTS, [repo('octo/api'), repo('acme/web')]),
+      'https://github.com/search?type=pullrequests&q=is%3Apr%20is%3Aopen%20archived%3Afalse' +
+        '%20sort%3Aupdated-desc%20author%3Aapp%2Fdependabot%20author%3Aapp%2Frenovate' +
+        '%20repo%3Aocto%2Fapi%20repo%3Aacme%2Fweb',
+    );
+  });
+
+  it('only names the chosen bots', () => {
+    const url = new URL(dependencyUpdatesSearchUrl(['dependabot'], [repo('octo/api')]));
+    assert.equal(
+      url.searchParams.get('q'),
+      'is:pr is:open archived:false sort:updated-desc author:app/dependabot repo:octo/api',
     );
   });
 });
@@ -120,7 +164,7 @@ describe('dependencyUpdatesSearchUrl', () => {
 describe('searchDependencyUpdates', () => {
   it('returns an empty result without repos and does not search', async () => {
     const data = createFakeWidgetData();
-    const result = await searchDependencyUpdates(data, [], options);
+    const result = await searchDependencyUpdates(data, BOTS, [], options);
 
     assert.deepEqual(result, {
       data: [],
@@ -134,14 +178,14 @@ describe('searchDependencyUpdates', () => {
   it('searches one query for few repos and passes the options', async () => {
     const data = createFakeWidgetData();
     data.handle('searchPullRequests', async () => dataResult([pullRequest()]));
-    const result = await searchDependencyUpdates(data, [repo('octo/api')], {
+    const result = await searchDependencyUpdates(data, BOTS, [repo('octo/api')], {
       limit: 5,
       forceRefresh: true,
       now,
     });
 
     assert.deepEqual(data.callsTo('searchPullRequests'), [
-      [`${BASE_QUERY} repo:octo/api`, { limit: 5, forceRefresh: true }],
+      [`${BASE_QUERY} ${BOTH_AUTHORS} repo:octo/api`, { limit: 5, forceRefresh: true }],
     ]);
     assert.deepEqual(result, dataResult([pullRequest()]));
   });
@@ -150,11 +194,11 @@ describe('searchDependencyUpdates', () => {
     const data = createFakeWidgetData();
     data.handle('searchPullRequests', () => new Promise(() => {}));
     const repos = [longRepo(1), longRepo(2), longRepo(3)];
-    void searchDependencyUpdates(data, repos, options);
+    void searchDependencyUpdates(data, BOTS, repos, options);
 
     assert.deepEqual(
       data.callsTo('searchPullRequests').map(([query]) => query),
-      repos.map((entry) => dependencyUpdatesQuery([entry])),
+      repos.map((entry) => dependencyUpdatesQuery(BOTS, [entry])),
     );
   });
 
@@ -190,6 +234,7 @@ describe('searchDependencyUpdates', () => {
     });
     const result = await searchDependencyUpdates(
       data,
+      BOTS,
       [longRepo(1), longRepo(2), longRepo(3)],
       { ...options, limit: 4 },
     );
@@ -219,6 +264,7 @@ describe('searchDependencyUpdates', () => {
     });
     const result = await searchDependencyUpdates(
       data,
+      BOTS,
       [longRepo(1), longRepo(2)],
       options,
     );
@@ -240,7 +286,7 @@ describe('searchDependencyUpdates', () => {
     });
 
     await assert.rejects(
-      searchDependencyUpdates(data, [longRepo(1), longRepo(2)], options),
+      searchDependencyUpdates(data, BOTS, [longRepo(1), longRepo(2)], options),
       { message: 'failure 1' },
     );
   });

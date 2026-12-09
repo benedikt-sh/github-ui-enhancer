@@ -1,4 +1,4 @@
-/* Dependabot pull requests widget. Builds on the UI kit in src/ui/styles.css. */
+/* Dependency updates widget. Builds on the UI kit in src/ui/styles.css. */
 
 .ghx-dependency-updates[aria-busy='true'] .ghx-list {
   opacity: 0.6;
