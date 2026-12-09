@@ -24,8 +24,8 @@ interface DefaultEntry {
   readonly width: WidgetWidth;
 }
 
-// Actions runs and Dependabot are left out on purpose: without chosen repositories they would
-// only show a picker.
+// Actions runs and dependency updates are left out on purpose: without chosen repositories
+// they would only show a picker.
 const DEFAULT_ENTRIES: readonly DefaultEntry[] = [
   { type: pullRequestListWidget.type, preset: 'review-requested', width: 'half' },
   { type: pullRequestListWidget.type, preset: 'assigned', width: 'half' },

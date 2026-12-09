@@ -25,7 +25,8 @@ after(async () => {
 describe('dependencyUpdatesWidget', () => {
   it('describes a repeatable widget without presets', () => {
     assert.equal(dependencyUpdatesWidget.type, DEPENDENCY_UPDATES_TYPE);
-    assert.equal(dependencyUpdatesWidget.type, 'dependabot-prs');
+    assert.equal(dependencyUpdatesWidget.type, 'dependency-updates');
+    assert.deepEqual(dependencyUpdatesWidget.legacyTypes, ['dependabot-prs']);
     assert.equal(dependencyUpdatesWidget.title, 'Dependabot pull requests');
     assert.equal(dependencyUpdatesWidget.singleton, false);
     assert.deepEqual(dependencyUpdatesWidget.presets, []);

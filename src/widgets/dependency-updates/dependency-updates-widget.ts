@@ -9,7 +9,10 @@ import { renderDependencyUpdatesForm } from './dependency-updates-form.ts';
 import { mountDependencyUpdates } from './dependency-updates-view.ts';
 import type { Clock } from './dependency-updates-view.ts';
 
-export const DEPENDENCY_UPDATES_TYPE = 'dependabot-prs';
+export const DEPENDENCY_UPDATES_TYPE = 'dependency-updates';
+
+/** The widget only covered Dependabot before Renovate was added. */
+export const LEGACY_TYPES = ['dependabot-prs'];
 
 export interface DependencyUpdatesWidgetOptions {
   /** Reference time for relative timestamps and the repo search ranking. */
@@ -25,6 +28,7 @@ export function createDependencyUpdatesWidget(
     title: 'Dependabot pull requests',
     description: 'Open Dependabot pull requests of selected repositories.',
     singleton: false,
+    legacyTypes: LEGACY_TYPES,
     presets: [],
     defaultConfig: defaultDependencyUpdatesConfig,
     parseConfig: parseDependencyUpdatesConfig,
