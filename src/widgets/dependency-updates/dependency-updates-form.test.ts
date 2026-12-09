@@ -176,6 +176,10 @@ describe('renderDependencyUpdatesForm', () => {
       await flush();
 
       assert.equal(target.querySelector('fieldset legend')?.textContent, 'Pull requests by');
+      assert.match(
+        target.querySelector('fieldset .ghx-hint')?.textContent ?? '',
+        /Self-hosted Renovate is not included/,
+      );
       assert.equal(input('bot-dependabot').checked, false);
       assert.equal(input('bot-renovate').checked, true);
       assert.equal(input('title').placeholder, 'Renovate: octo/api');

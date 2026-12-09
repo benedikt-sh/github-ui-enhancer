@@ -63,6 +63,12 @@ export function renderDependencyUpdatesForm(
       { className: 'ghx-dependency-updates-form__bot-choices' },
       botBoxes.map(({ box }) => box.root),
     ),
+    h(
+      'p',
+      { className: 'ghx-hint' },
+      'Pull requests of the GitHub Apps app/dependabot and app/renovate. ' +
+        'Self-hosted Renovate is not included.',
+    ),
     botError,
   );
   const setBotError = (visible: boolean): void => {
