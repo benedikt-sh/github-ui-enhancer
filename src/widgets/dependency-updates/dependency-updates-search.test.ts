@@ -7,15 +7,15 @@ import type { RepoRef } from '../../shared/types.ts';
 import {
   chunkRepos,
   DATA_LAYER_PREFIX,
-  dependabotQuery,
-  dependabotSearchUrl,
-  DEPENDABOT_QUERY,
+  dependencyUpdatesQuery,
+  dependencyUpdatesSearchUrl,
+  BASE_QUERY,
   MAX_QUERY_LENGTH,
   SCOPE_RESERVE,
-  searchDependabotPullRequests,
+  searchDependencyUpdates,
   sentQueryLength,
-} from './dependabot-prs-search.ts';
-import { NOW, pullRequest, repo } from './dependabot-prs.fixture.ts';
+} from './dependency-updates-search.ts';
+import { NOW, pullRequest, repo } from './dependency-updates.fixture.ts';
 
 const now = (): Date => NOW;
 const options = { limit: 10, forceRefresh: false, now };
@@ -28,18 +28,18 @@ function longRepo(index: number): RepoRef {
   };
 }
 
-describe('dependabotQuery', () => {
+describe('dependencyUpdatesQuery', () => {
   it('appends a repo qualifier per repository', () => {
     assert.equal(
-      dependabotQuery([repo('octo/api'), repo('acme/web')]),
-      `${DEPENDABOT_QUERY} repo:octo/api repo:acme/web`,
+      dependencyUpdatesQuery([repo('octo/api'), repo('acme/web')]),
+      `${BASE_QUERY} repo:octo/api repo:acme/web`,
     );
-    assert.equal(dependabotQuery([]), DEPENDABOT_QUERY);
+    assert.equal(dependencyUpdatesQuery([]), BASE_QUERY);
   });
 
   it('only finds open, unarchived Dependabot pull requests, newest first', () => {
     assert.equal(
-      DEPENDABOT_QUERY,
+      BASE_QUERY,
       'is:open archived:false author:app/dependabot sort:updated-desc',
     );
   });
@@ -50,7 +50,7 @@ describe('sentQueryLength', () => {
     const repos = [repo('octo/api')];
     assert.equal(
       sentQueryLength(repos),
-      DATA_LAYER_PREFIX.length + dependabotQuery(repos).length + SCOPE_RESERVE,
+      DATA_LAYER_PREFIX.length + dependencyUpdatesQuery(repos).length + SCOPE_RESERVE,
     );
     assert.equal(SCOPE_RESERVE, 44);
   });
@@ -76,7 +76,7 @@ describe('chunkRepos', () => {
     assert.ok(chunks.length > 1);
     assert.deepEqual(chunks.flat(), repos);
     for (const chunk of chunks) {
-      const sent = `${DATA_LAYER_PREFIX}${dependabotQuery(chunk)}`;
+      const sent = `${DATA_LAYER_PREFIX}${dependencyUpdatesQuery(chunk)}`;
       assert.ok(sent.length + SCOPE_RESERVE < MAX_QUERY_LENGTH, `${sent.length} too long`);
     }
     // Greedy: adding the first repo of the next chunk would exceed the limit.
@@ -107,20 +107,20 @@ describe('chunkRepos', () => {
   });
 });
 
-describe('dependabotSearchUrl', () => {
+describe('dependencyUpdatesSearchUrl', () => {
   it('links to the pull request search of all repositories', () => {
     assert.equal(
-      dependabotSearchUrl([repo('octo/api'), repo('acme/web')]),
+      dependencyUpdatesSearchUrl([repo('octo/api'), repo('acme/web')]),
       'https://github.com/pulls?q=is%3Apr%20is%3Aopen%20archived%3Afalse%20author%3Aapp%2Fdependabot' +
         '%20sort%3Aupdated-desc%20repo%3Aocto%2Fapi%20repo%3Aacme%2Fweb',
     );
   });
 });
 
-describe('searchDependabotPullRequests', () => {
+describe('searchDependencyUpdates', () => {
   it('returns an empty result without repos and does not search', async () => {
     const data = createFakeWidgetData();
-    const result = await searchDependabotPullRequests(data, [], options);
+    const result = await searchDependencyUpdates(data, [], options);
 
     assert.deepEqual(result, {
       data: [],
@@ -134,14 +134,14 @@ describe('searchDependabotPullRequests', () => {
   it('searches one query for few repos and passes the options', async () => {
     const data = createFakeWidgetData();
     data.handle('searchPullRequests', async () => dataResult([pullRequest()]));
-    const result = await searchDependabotPullRequests(data, [repo('octo/api')], {
+    const result = await searchDependencyUpdates(data, [repo('octo/api')], {
       limit: 5,
       forceRefresh: true,
       now,
     });
 
     assert.deepEqual(data.callsTo('searchPullRequests'), [
-      [`${DEPENDABOT_QUERY} repo:octo/api`, { limit: 5, forceRefresh: true }],
+      [`${BASE_QUERY} repo:octo/api`, { limit: 5, forceRefresh: true }],
     ]);
     assert.deepEqual(result, dataResult([pullRequest()]));
   });
@@ -150,11 +150,11 @@ describe('searchDependabotPullRequests', () => {
     const data = createFakeWidgetData();
     data.handle('searchPullRequests', () => new Promise(() => {}));
     const repos = [longRepo(1), longRepo(2), longRepo(3)];
-    void searchDependabotPullRequests(data, repos, options);
+    void searchDependencyUpdates(data, repos, options);
 
     assert.deepEqual(
       data.callsTo('searchPullRequests').map(([query]) => query),
-      repos.map((entry) => dependabotQuery([entry])),
+      repos.map((entry) => dependencyUpdatesQuery([entry])),
     );
   });
 
@@ -188,7 +188,7 @@ describe('searchDependabotPullRequests', () => {
       assert.ok(answer);
       return answer;
     });
-    const result = await searchDependabotPullRequests(
+    const result = await searchDependencyUpdates(
       data,
       [longRepo(1), longRepo(2), longRepo(3)],
       { ...options, limit: 4 },
@@ -217,7 +217,7 @@ describe('searchDependabotPullRequests', () => {
       }
       return dataResult([pullRequest({ id: `PR_${index}` })]);
     });
-    const result = await searchDependabotPullRequests(
+    const result = await searchDependencyUpdates(
       data,
       [longRepo(1), longRepo(2)],
       options,
@@ -240,7 +240,7 @@ describe('searchDependabotPullRequests', () => {
     });
 
     await assert.rejects(
-      searchDependabotPullRequests(data, [longRepo(1), longRepo(2)], options),
+      searchDependencyUpdates(data, [longRepo(1), longRepo(2)], options),
       { message: 'failure 1' },
     );
   });

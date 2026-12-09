@@ -8,7 +8,7 @@ import type { PullRequestItem, RepoRef } from '../../shared/types.ts';
  * GitHub search sorts by relevance by default. Each chunk returns only `limit` items, so they
  * have to be the newest ones for the merged list to be the newest overall.
  */
-export const DEPENDABOT_QUERY = 'is:open archived:false author:app/dependabot sort:updated-desc';
+export const BASE_QUERY = 'is:open archived:false author:app/dependabot sort:updated-desc';
 
 /** GitHub rejects search queries longer than this. */
 export const MAX_QUERY_LENGTH = 256;
@@ -22,13 +22,13 @@ export const DATA_LAYER_PREFIX = 'is:pr ';
  */
 export const SCOPE_RESERVE = ' org:'.length + 39;
 
-export function dependabotQuery(repos: readonly RepoRef[]): string {
-  return [DEPENDABOT_QUERY, ...repos.map((repo) => `repo:${repoFullName(repo)}`)].join(' ');
+export function dependencyUpdatesQuery(repos: readonly RepoRef[]): string {
+  return [BASE_QUERY, ...repos.map((repo) => `repo:${repoFullName(repo)}`)].join(' ');
 }
 
 /** Length of the query as GitHub receives it in the worst case. */
 export function sentQueryLength(repos: readonly RepoRef[]): number {
-  return DATA_LAYER_PREFIX.length + dependabotQuery(repos).length + SCOPE_RESERVE;
+  return DATA_LAYER_PREFIX.length + dependencyUpdatesQuery(repos).length + SCOPE_RESERVE;
 }
 
 /**
@@ -56,12 +56,12 @@ export function chunkRepos(
   return chunks;
 }
 
-export function dependabotSearchUrl(repos: readonly RepoRef[]): string {
-  const query = `${DATA_LAYER_PREFIX}${dependabotQuery(repos)}`;
+export function dependencyUpdatesSearchUrl(repos: readonly RepoRef[]): string {
+  const query = `${DATA_LAYER_PREFIX}${dependencyUpdatesQuery(repos)}`;
   return `https://github.com/pulls?q=${encodeURIComponent(query)}`;
 }
 
-export interface DependabotSearchOptions {
+export interface DependencyUpdatesSearchOptions {
   readonly limit: number;
   readonly forceRefresh: boolean;
   /** Fetch time reported when there is nothing to fetch. */
@@ -99,10 +99,10 @@ function merge(
  * Searches all chunks at once, so the data layer can batch them into one request per token.
  * Rejects only when every chunk was rejected, otherwise failed chunks become errors.
  */
-export async function searchDependabotPullRequests(
+export async function searchDependencyUpdates(
   data: WidgetData,
   repos: readonly RepoRef[],
-  options: DependabotSearchOptions,
+  options: DependencyUpdatesSearchOptions,
 ): Promise<DataResult<PullRequestItem[]>> {
   const chunks = chunkRepos(repos);
   if (chunks.length === 0) {
@@ -110,7 +110,7 @@ export async function searchDependabotPullRequests(
   }
   const requestOptions = { limit: options.limit, forceRefresh: options.forceRefresh };
   const settled = await Promise.allSettled(
-    chunks.map((chunk) => data.searchPullRequests(dependabotQuery(chunk), requestOptions)),
+    chunks.map((chunk) => data.searchPullRequests(dependencyUpdatesQuery(chunk), requestOptions)),
   );
   const results: DataResult<PullRequestItem[]>[] = [];
   const failures: unknown[] = [];

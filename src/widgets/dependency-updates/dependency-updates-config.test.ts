@@ -3,21 +3,21 @@ import { describe, it } from 'node:test';
 
 import {
   DEFAULT_TITLE,
-  defaultDependabotPrsConfig,
-  dependabotPrsTitle,
+  defaultDependencyUpdatesConfig,
+  dependencyUpdatesTitle,
   generatedTitle,
-  isDependabotLimit,
+  isUpdatesLimit,
   MAX_REPOS,
   normalizeTitle,
-  parseDependabotPrsConfig,
+  parseDependencyUpdatesConfig,
   parseRepos,
   repoKey,
   sameRepo,
-} from './dependabot-prs-config.ts';
+} from './dependency-updates-config.ts';
 
-describe('defaultDependabotPrsConfig', () => {
+describe('defaultDependencyUpdatesConfig', () => {
   it('starts without repositories', () => {
-    assert.deepEqual(defaultDependabotPrsConfig(), {
+    assert.deepEqual(defaultDependencyUpdatesConfig(), {
       repos: [],
       title: null,
       limit: 10,
@@ -26,12 +26,12 @@ describe('defaultDependabotPrsConfig', () => {
   });
 });
 
-describe('isDependabotLimit', () => {
+describe('isUpdatesLimit', () => {
   it('accepts only the offered limits', () => {
-    assert.equal(isDependabotLimit(5), true);
-    assert.equal(isDependabotLimit(50), true);
-    assert.equal(isDependabotLimit(7), false);
-    assert.equal(isDependabotLimit('10'), false);
+    assert.equal(isUpdatesLimit(5), true);
+    assert.equal(isUpdatesLimit(50), true);
+    assert.equal(isUpdatesLimit(7), false);
+    assert.equal(isUpdatesLimit('10'), false);
   });
 });
 
@@ -93,16 +93,16 @@ describe('normalizeTitle', () => {
   });
 });
 
-describe('parseDependabotPrsConfig', () => {
+describe('parseDependencyUpdatesConfig', () => {
   it('falls back to the defaults for non-objects', () => {
-    assert.deepEqual(parseDependabotPrsConfig(null), defaultDependabotPrsConfig());
-    assert.deepEqual(parseDependabotPrsConfig([]), defaultDependabotPrsConfig());
-    assert.deepEqual(parseDependabotPrsConfig('x'), defaultDependabotPrsConfig());
+    assert.deepEqual(parseDependencyUpdatesConfig(null), defaultDependencyUpdatesConfig());
+    assert.deepEqual(parseDependencyUpdatesConfig([]), defaultDependencyUpdatesConfig());
+    assert.deepEqual(parseDependencyUpdatesConfig('x'), defaultDependencyUpdatesConfig());
   });
 
   it('parses a complete config', () => {
     assert.deepEqual(
-      parseDependabotPrsConfig({
+      parseDependencyUpdatesConfig({
         repos: ['octo/api', { owner: 'acme', name: 'web' }],
         title: ' Updates ',
         limit: 20,
@@ -122,13 +122,13 @@ describe('parseDependabotPrsConfig', () => {
 
   it('falls back per field', () => {
     assert.deepEqual(
-      parseDependabotPrsConfig({ repos: 'octo/api', title: 1, limit: 7, groupByRepo: 'yes' }),
-      defaultDependabotPrsConfig(),
+      parseDependencyUpdatesConfig({ repos: 'octo/api', title: 1, limit: 7, groupByRepo: 'yes' }),
+      defaultDependencyUpdatesConfig(),
     );
   });
 });
 
-describe('generatedTitle and dependabotPrsTitle', () => {
+describe('generatedTitle and dependencyUpdatesTitle', () => {
   it('derives the title from the repositories', () => {
     assert.equal(generatedTitle([]), DEFAULT_TITLE);
     assert.equal(generatedTitle([{ owner: 'octo', name: 'api' }]), 'Dependabot: octo/api');
@@ -142,8 +142,8 @@ describe('generatedTitle and dependabotPrsTitle', () => {
   });
 
   it('prefers a custom title', () => {
-    const config = { ...defaultDependabotPrsConfig(), repos: [{ owner: 'octo', name: 'api' }] };
-    assert.equal(dependabotPrsTitle(config), 'Dependabot: octo/api');
-    assert.equal(dependabotPrsTitle({ ...config, title: 'Mine' }), 'Mine');
+    const config = { ...defaultDependencyUpdatesConfig(), repos: [{ owner: 'octo', name: 'api' }] };
+    assert.equal(dependencyUpdatesTitle(config), 'Dependabot: octo/api');
+    assert.equal(dependencyUpdatesTitle({ ...config, title: 'Mine' }), 'Mine');
   });
 });

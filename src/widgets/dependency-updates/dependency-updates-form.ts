@@ -4,23 +4,23 @@ import { h, uniqueId } from '../../ui/dom.ts';
 import { button, checkbox, formField, select, textInput } from '../../ui/forms.ts';
 import { icon } from '../../ui/octicons.ts';
 import {
-  DEPENDABOT_LIMITS,
+  UPDATES_LIMITS,
   generatedTitle,
   MAX_REPOS,
-  parseDependabotPrsConfig,
-} from './dependabot-prs-config.ts';
-import type { DependabotPrsConfig } from './dependabot-prs-config.ts';
+  parseDependencyUpdatesConfig,
+} from './dependency-updates-config.ts';
+import type { DependencyUpdatesConfig } from './dependency-updates-config.ts';
 import { repoMultiPicker } from './repo-multi-picker.ts';
 
-export interface DependabotPrsFormEnvironment {
+export interface DependencyUpdatesFormEnvironment {
   /** Epoch milliseconds, for the recency ranking of the repo search. */
   now(): number;
 }
 
-export function renderDependabotPrsForm(
+export function renderDependencyUpdatesForm(
   target: HTMLElement,
-  context: ConfigFormContext<DependabotPrsConfig>,
-  env: DependabotPrsFormEnvironment,
+  context: ConfigFormContext<DependencyUpdatesConfig>,
+  env: DependencyUpdatesFormEnvironment,
 ): Dispose {
   const { config } = context;
   let repos: readonly RepoRef[] = config.repos;
@@ -31,7 +31,7 @@ export function renderDependabotPrsForm(
     placeholder: generatedTitle(repos),
   });
 
-  const inputId = uniqueId('ghx-dependabot-prs-repos');
+  const inputId = uniqueId('ghx-dependency-updates-repos');
   const errorId = `${inputId}-error`;
   const repoError = h(
     'p',
@@ -85,7 +85,7 @@ export function renderDependabotPrsForm(
   const limitSelect = select({
     name: 'limit',
     value: String(config.limit),
-    options: DEPENDABOT_LIMITS.map((limit) => ({ value: String(limit), label: String(limit) })),
+    options: UPDATES_LIMITS.map((limit) => ({ value: String(limit), label: String(limit) })),
   });
   const groupByRepo = checkbox({
     name: 'groupByRepo',
@@ -101,7 +101,7 @@ export function renderDependabotPrsForm(
       return;
     }
     context.submit(
-      parseDependabotPrsConfig({
+      parseDependencyUpdatesConfig({
         repos,
         title: titleInput.value,
         limit: Number(limitSelect.value),
@@ -112,7 +112,7 @@ export function renderDependabotPrsForm(
 
   const form = h(
     'form',
-    { className: 'ghx-dependabot-prs-form', novalidate: true, on: { submit: onSubmit } },
+    { className: 'ghx-dependency-updates-form', novalidate: true, on: { submit: onSubmit } },
     formField({
       label: 'Title',
       control: titleInput,
@@ -123,7 +123,7 @@ export function renderDependabotPrsForm(
     groupByRepo.root,
     h(
       'div',
-      { className: 'ghx-dependabot-prs-form__actions' },
+      { className: 'ghx-dependency-updates-form__actions' },
       button({ label: 'Save', type: 'submit', variant: 'primary' }),
       button({ label: 'Cancel', onClick: () => context.cancel() }),
     ),

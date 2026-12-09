@@ -2,30 +2,30 @@ import { isRecord, isString } from '../../shared/guards.ts';
 import { parseRepoFullName, repoFullName } from '../../shared/repo.ts';
 import type { RepoRef } from '../../shared/types.ts';
 
-export const DEPENDABOT_LIMITS = [5, 10, 20, 50] as const;
+export const UPDATES_LIMITS = [5, 10, 20, 50] as const;
 
-export type DependabotLimit = (typeof DEPENDABOT_LIMITS)[number];
+export type UpdatesLimit = (typeof UPDATES_LIMITS)[number];
 
-export const DEFAULT_DEPENDABOT_LIMIT: DependabotLimit = 10;
+export const DEFAULT_UPDATES_LIMIT: UpdatesLimit = 10;
 
 export const MAX_REPOS = 30;
 
 export const DEFAULT_TITLE = 'Dependabot pull requests';
 
-export interface DependabotPrsConfig {
+export interface DependencyUpdatesConfig {
   readonly repos: readonly RepoRef[];
   /** Custom widget title, null derives it from the repositories. */
   readonly title: string | null;
-  readonly limit: DependabotLimit;
+  readonly limit: UpdatesLimit;
   readonly groupByRepo: boolean;
 }
 
-export function defaultDependabotPrsConfig(): DependabotPrsConfig {
-  return { repos: [], title: null, limit: DEFAULT_DEPENDABOT_LIMIT, groupByRepo: false };
+export function defaultDependencyUpdatesConfig(): DependencyUpdatesConfig {
+  return { repos: [], title: null, limit: DEFAULT_UPDATES_LIMIT, groupByRepo: false };
 }
 
-export function isDependabotLimit(value: unknown): value is DependabotLimit {
-  return DEPENDABOT_LIMITS.some((limit) => limit === value);
+export function isUpdatesLimit(value: unknown): value is UpdatesLimit {
+  return UPDATES_LIMITS.some((limit) => limit === value);
 }
 
 /** Case-insensitive, as GitHub owner and repository names are. */
@@ -76,8 +76,8 @@ export function normalizeTitle(value: unknown): string | null {
   return title === '' ? null : title;
 }
 
-export function parseDependabotPrsConfig(raw: unknown): DependabotPrsConfig {
-  const defaults = defaultDependabotPrsConfig();
+export function parseDependencyUpdatesConfig(raw: unknown): DependencyUpdatesConfig {
+  const defaults = defaultDependencyUpdatesConfig();
   if (!isRecord(raw)) {
     return defaults;
   }
@@ -85,7 +85,7 @@ export function parseDependabotPrsConfig(raw: unknown): DependabotPrsConfig {
   return {
     repos: parseRepos(raw['repos']),
     title: normalizeTitle(raw['title']),
-    limit: isDependabotLimit(limit) ? limit : defaults.limit,
+    limit: isUpdatesLimit(limit) ? limit : defaults.limit,
     groupByRepo: typeof groupByRepo === 'boolean' ? groupByRepo : defaults.groupByRepo,
   };
 }
@@ -100,6 +100,6 @@ export function generatedTitle(repos: readonly RepoRef[]): string {
     : `Dependabot: ${repos.length} repositories`;
 }
 
-export function dependabotPrsTitle(config: DependabotPrsConfig): string {
+export function dependencyUpdatesTitle(config: DependencyUpdatesConfig): string {
   return config.title ?? generatedTitle(config.repos);
 }

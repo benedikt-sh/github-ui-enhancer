@@ -1,7 +1,7 @@
 import type { FakeWidgetData } from '../../../test/fakes/widget-data.ts';
 import type { PullRequestItem, RepoRef, RepoSummary } from '../../shared/types.ts';
 import type { RefreshReason, WidgetContext } from '../../shared/widget.ts';
-import type { DependabotPrsConfig } from './dependabot-prs-config.ts';
+import type { DependencyUpdatesConfig } from './dependency-updates-config.ts';
 
 export const NOW = new Date('2026-11-26T12:00:00Z');
 
@@ -55,9 +55,9 @@ export function repoSummary(fullName: string, overrides: Partial<RepoSummary> = 
 }
 
 export interface TestContext {
-  readonly context: WidgetContext<DependabotPrsConfig>;
+  readonly context: WidgetContext<DependencyUpdatesConfig>;
   readonly controller: AbortController;
-  readonly saved: DependabotPrsConfig[];
+  readonly saved: DependencyUpdatesConfig[];
   readonly openOptionsCalls: () => number;
   readonly listenerCount: () => number;
   refresh(reason: RefreshReason): void;
@@ -68,7 +68,7 @@ export interface TestContext {
 export function createTestContext(data: FakeWidgetData): TestContext {
   const controller = new AbortController();
   const listeners = new Set<(reason: RefreshReason) => void>();
-  const saved: DependabotPrsConfig[] = [];
+  const saved: DependencyUpdatesConfig[] = [];
   let openOptions = 0;
   let saveFails = false;
   return {
@@ -85,7 +85,7 @@ export function createTestContext(data: FakeWidgetData): TestContext {
       saveFails = true;
     },
     context: {
-      instanceId: 'dependabot-prs-1',
+      instanceId: 'dependency-updates-1',
       data,
       signal: controller.signal,
       async saveConfig(config) {

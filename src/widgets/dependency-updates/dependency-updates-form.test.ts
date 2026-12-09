@@ -6,10 +6,10 @@ import type { DomEnvironment } from '../../../test/dom.ts';
 import { createFakeWidgetData, dataResult } from '../../../test/fakes/widget-data.ts';
 import type { FakeWidgetData } from '../../../test/fakes/widget-data.ts';
 import type { ConfigFormContext } from '../../shared/widget.ts';
-import { defaultDependabotPrsConfig } from './dependabot-prs-config.ts';
-import type { DependabotPrsConfig } from './dependabot-prs-config.ts';
-import { renderDependabotPrsForm } from './dependabot-prs-form.ts';
-import { buttonByText, flush, NOW, repo, repoSummary, typeInto } from './dependabot-prs.fixture.ts';
+import { defaultDependencyUpdatesConfig } from './dependency-updates-config.ts';
+import type { DependencyUpdatesConfig } from './dependency-updates-config.ts';
+import { renderDependencyUpdatesForm } from './dependency-updates-form.ts';
+import { buttonByText, flush, NOW, repo, repoSummary, typeInto } from './dependency-updates.fixture.ts';
 
 let dom: DomEnvironment;
 
@@ -21,10 +21,10 @@ after(async () => {
   await dom.cleanup();
 });
 
-describe('renderDependabotPrsForm', () => {
+describe('renderDependencyUpdatesForm', () => {
   let data: FakeWidgetData;
   let target: HTMLElement;
-  let submitted: DependabotPrsConfig[];
+  let submitted: DependencyUpdatesConfig[];
   let cancelled: number;
 
   beforeEach(() => {
@@ -38,9 +38,9 @@ describe('renderDependabotPrsForm', () => {
     cancelled = 0;
   });
 
-  function render(overrides: Partial<DependabotPrsConfig> = {}) {
-    const context: ConfigFormContext<DependabotPrsConfig> = {
-      config: { ...defaultDependabotPrsConfig(), ...overrides },
+  function render(overrides: Partial<DependencyUpdatesConfig> = {}) {
+    const context: ConfigFormContext<DependencyUpdatesConfig> = {
+      config: { ...defaultDependencyUpdatesConfig(), ...overrides },
       data,
       signal: new AbortController().signal,
       submit: (config) => submitted.push(config),
@@ -48,7 +48,7 @@ describe('renderDependabotPrsForm', () => {
         cancelled += 1;
       },
     };
-    return renderDependabotPrsForm(target, context, { now: () => NOW.getTime() });
+    return renderDependencyUpdatesForm(target, context, { now: () => NOW.getTime() });
   }
 
   const form = (): HTMLFormElement => {
@@ -66,7 +66,7 @@ describe('renderDependabotPrsForm', () => {
   };
   const option = (name: string): HTMLButtonElement => {
     const found = [
-      ...target.querySelectorAll<HTMLButtonElement>('.ghx-dependabot-picker__option'),
+      ...target.querySelectorAll<HTMLButtonElement>('.ghx-repo-multi-picker__option'),
     ].find((element) => element.textContent === name);
     assert.ok(found, `option ${name} not found`);
     return found;
@@ -81,7 +81,7 @@ describe('renderDependabotPrsForm', () => {
     assert.equal(target.querySelector<HTMLSelectElement>('[name="limit"]')?.value, '20');
     assert.equal(input('groupByRepo').checked, true);
     assert.deepEqual(
-      [...target.querySelectorAll('.ghx-dependabot-picker__chip-name')].map((e) => e.textContent),
+      [...target.querySelectorAll('.ghx-repo-multi-picker__chip-name')].map((e) => e.textContent),
       ['octo/api'],
     );
 
@@ -117,7 +117,7 @@ describe('renderDependabotPrsForm', () => {
   it('requires at least one repository', async () => {
     render();
     await flush();
-    const repoInput = target.querySelector<HTMLInputElement>('.ghx-dependabot-picker input');
+    const repoInput = target.querySelector<HTMLInputElement>('.ghx-repo-multi-picker input');
     assert.ok(repoInput);
     const error = target.querySelector<HTMLElement>('.ghx-field__error');
     assert.equal(error?.hidden, true);
@@ -149,7 +149,7 @@ describe('renderDependabotPrsForm', () => {
     const label = [...target.querySelectorAll('label')].find((element) =>
       element.textContent?.startsWith('Repositories'),
     );
-    const repoInput = target.querySelector<HTMLInputElement>('.ghx-dependabot-picker input');
+    const repoInput = target.querySelector<HTMLInputElement>('.ghx-repo-multi-picker input');
     assert.equal(label?.getAttribute('for'), repoInput?.id);
 
     buttonByText(target, 'Cancel').click();
