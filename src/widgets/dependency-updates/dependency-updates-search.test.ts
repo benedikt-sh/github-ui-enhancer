@@ -14,6 +14,7 @@ import {
   dependencyUpdatesSearchUrl,
   MAX_QUERY_LENGTH,
   searchDependencyUpdates,
+  searchQueries,
   sentQueryLength,
 } from './dependency-updates-search.ts';
 import { NOW, pullRequest, repo } from './dependency-updates.fixture.ts';
@@ -142,6 +143,47 @@ describe('chunkRepos', () => {
   });
 });
 
+describe('searchQueries', () => {
+  it('searches every bot on its own, per chunk of repositories', () => {
+    const repos = [longRepo(1), longRepo(2)];
+    assert.deepEqual(searchQueries(BOTS, repos), [
+      dependencyUpdatesQuery(['dependabot'], [longRepo(1)]),
+      dependencyUpdatesQuery(['dependabot'], [longRepo(2)]),
+      dependencyUpdatesQuery(['renovate'], [longRepo(1)]),
+      dependencyUpdatesQuery(['renovate'], [longRepo(2)]),
+    ]);
+    for (const query of searchQueries(BOTS, repos)) {
+      assert.equal(query.match(/author:/g)?.length, 1);
+    }
+  });
+
+  it('chunks the query of each bot below the limit', () => {
+    const repos = Array.from({ length: 30 }, (_, index) => ({
+      owner: `organization-${index}`,
+      name: `a-rather-long-repository-name-${index}`,
+    }));
+    const queries = searchQueries(BOTS, repos);
+
+    assert.ok(queries.length > 2);
+    for (const query of queries) {
+      assert.ok(DATA_LAYER_PREFIX.length + query.length < MAX_QUERY_LENGTH);
+    }
+    for (const bot of BOTS) {
+      const own = queries.filter((query) => query.includes(`author:app/${bot}`));
+      const named = own.flatMap((query) => query.match(/repo:\S+/g) ?? []);
+      assert.deepEqual(
+        named,
+        repos.map((entry) => `repo:${entry.owner}/${entry.name}`),
+      );
+    }
+  });
+
+  it('has nothing to search without bots or repositories', () => {
+    assert.deepEqual(searchQueries(BOTS, []), []);
+    assert.deepEqual(searchQueries([], [repo('octo/api')]), []);
+  });
+});
+
 describe('dependencyUpdatesSearchUrl', () => {
   it('links to the global pull request search of all bots and repositories', () => {
     assert.equal(
@@ -175,7 +217,7 @@ describe('searchDependencyUpdates', () => {
     assert.equal(data.calls.length, 0);
   });
 
-  it('searches one query for few repos and passes the options', async () => {
+  it('searches each bot once for few repos and passes the options', async () => {
     const data = createFakeWidgetData();
     data.handle('searchPullRequests', async () => dataResult([pullRequest()]));
     const result = await searchDependencyUpdates(data, BOTS, [repo('octo/api')], {
@@ -185,12 +227,13 @@ describe('searchDependencyUpdates', () => {
     });
 
     assert.deepEqual(data.callsTo('searchPullRequests'), [
-      [`${BASE_QUERY} ${BOTH_AUTHORS} repo:octo/api`, { limit: 5, forceRefresh: true }],
+      [`${BASE_QUERY} author:app/dependabot repo:octo/api`, { limit: 5, forceRefresh: true }],
+      [`${BASE_QUERY} author:app/renovate repo:octo/api`, { limit: 5, forceRefresh: true }],
     ]);
     assert.deepEqual(result, dataResult([pullRequest()]));
   });
 
-  it('fires all chunk searches at once', () => {
+  it('fires the searches of all bots and chunks at once', () => {
     const data = createFakeWidgetData();
     data.handle('searchPullRequests', () => new Promise(() => {}));
     const repos = [longRepo(1), longRepo(2), longRepo(3)];
@@ -198,8 +241,9 @@ describe('searchDependencyUpdates', () => {
 
     assert.deepEqual(
       data.callsTo('searchPullRequests').map(([query]) => query),
-      repos.map((entry) => dependencyUpdatesQuery(BOTS, [entry])),
+      searchQueries(BOTS, repos),
     );
+    assert.equal(data.callsTo('searchPullRequests').length, 6);
   });
 
   it('merges chunks, dedupes by id, sorts by update time and applies the limit', async () => {
@@ -234,7 +278,7 @@ describe('searchDependencyUpdates', () => {
     });
     const result = await searchDependencyUpdates(
       data,
-      BOTS,
+      ['dependabot'],
       [longRepo(1), longRepo(2), longRepo(3)],
       { ...options, limit: 4 },
     );
@@ -264,7 +308,7 @@ describe('searchDependencyUpdates', () => {
     });
     const result = await searchDependencyUpdates(
       data,
-      BOTS,
+      ['dependabot'],
       [longRepo(1), longRepo(2)],
       options,
     );
@@ -275,6 +319,56 @@ describe('searchDependencyUpdates', () => {
     );
     assert.deepEqual(result.errors, [{ kind: 'network', message: 'offline' }]);
     assert.equal(result.stale, false);
+  });
+
+  it('keeps the pull requests of one bot when the searches of the other fail', async () => {
+    const data = createFakeWidgetData();
+    data.handle('searchPullRequests', async (query) => {
+      if (query.includes('author:app/renovate')) {
+        throw new ApiError({ kind: 'rate_limited', message: 'slow down' });
+      }
+      return dataResult([pullRequest({ id: query.includes(longRepo(1).name) ? 'A' : 'B' })]);
+    });
+    const result = await searchDependencyUpdates(
+      data,
+      BOTS,
+      [longRepo(1), longRepo(2)],
+      options,
+    );
+
+    assert.equal(data.callsTo('searchPullRequests').length, 4);
+    assert.deepEqual(
+      result.data.map((item) => item.id).sort(),
+      ['A', 'B'],
+    );
+    assert.deepEqual(result.errors, [
+      { kind: 'rate_limited', message: 'slow down' },
+      { kind: 'rate_limited', message: 'slow down' },
+    ]);
+  });
+
+  it('merges the pull requests of both bots newest first within the limit', async () => {
+    const data = createFakeWidgetData();
+    data.handle('searchPullRequests', async (query) =>
+      query.includes('author:app/renovate')
+        ? dataResult([
+            pullRequest({ id: 'R1', updatedAt: '2026-11-26T11:30:00Z' }),
+            pullRequest({ id: 'R2', updatedAt: '2026-11-26T08:00:00Z' }),
+          ])
+        : dataResult([
+            pullRequest({ id: 'D1', updatedAt: '2026-11-26T10:00:00Z' }),
+            pullRequest({ id: 'D2', updatedAt: '2026-11-26T09:00:00Z' }),
+          ]),
+    );
+    const result = await searchDependencyUpdates(data, BOTS, [repo('octo/api')], {
+      ...options,
+      limit: 3,
+    });
+
+    assert.deepEqual(
+      result.data.map((item) => item.id),
+      ['R1', 'D1', 'D2'],
+    );
   });
 
   it('rejects with the first error when every chunk fails', async () => {

@@ -24,8 +24,8 @@ export const MAX_QUERY_LENGTH = 256;
 export const DATA_LAYER_PREFIX = 'is:pr ';
 
 /**
- * The search the data layer uses ORs repeated `author:` and repeated `repo:` qualifiers, so
- * one query finds the pull requests of every bot in every repository.
+ * The search the data layer uses ORs repeated `repo:` qualifiers, so one query covers a whole
+ * chunk of repositories.
  */
 export function dependencyUpdatesQuery(
   bots: readonly DependencyBot[],
@@ -73,8 +73,23 @@ export function chunkRepos(
 }
 
 /**
- * Links to the global search, which treats the query like the API does. The pull request
- * dashboard uses the newer search syntax, where repeated qualifiers must all match.
+ * One query per bot and chunk of repositories. Repeated `author:` qualifiers are ORed by the
+ * search the data layer uses today, but the newer search syntax requires all of them to match,
+ * which would silently find nothing. One bot per query works with both.
+ */
+export function searchQueries(
+  bots: readonly DependencyBot[],
+  repos: readonly RepoRef[],
+): string[] {
+  return bots.flatMap((bot) =>
+    chunkRepos([bot], repos).map((chunk) => dependencyUpdatesQuery([bot], chunk)),
+  );
+}
+
+/**
+ * Links to the global search, which ORs repeated qualifiers like the API (checked signed out).
+ * The pull request dashboard uses the newer search syntax, where repeated qualifiers must all
+ * match.
  */
 export function dependencyUpdatesSearchUrl(
   bots: readonly DependencyBot[],
@@ -119,8 +134,8 @@ function merge(
 }
 
 /**
- * Searches all chunks at once, so the data layer can batch them into one request per token.
- * Rejects only when every chunk was rejected, otherwise failed chunks become errors.
+ * Sends all searches at once, so the data layer can batch them into one request per token.
+ * Rejects only when every search was rejected, otherwise failed searches become errors.
  */
 export async function searchDependencyUpdates(
   data: WidgetData,
@@ -128,15 +143,13 @@ export async function searchDependencyUpdates(
   repos: readonly RepoRef[],
   options: DependencyUpdatesSearchOptions,
 ): Promise<DataResult<PullRequestItem[]>> {
-  const chunks = chunkRepos(bots, repos);
-  if (chunks.length === 0) {
+  const queries = searchQueries(bots, repos);
+  if (queries.length === 0) {
     return { data: [], errors: [], fetchedAt: options.now().toISOString(), stale: false };
   }
   const requestOptions = { limit: options.limit, forceRefresh: options.forceRefresh };
   const settled = await Promise.allSettled(
-    chunks.map((chunk) =>
-      data.searchPullRequests(dependencyUpdatesQuery(bots, chunk), requestOptions),
-    ),
+    queries.map((query) => data.searchPullRequests(query, requestOptions)),
   );
   const results: DataResult<PullRequestItem[]>[] = [];
   const failures: unknown[] = [];

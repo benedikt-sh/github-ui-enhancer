@@ -11,7 +11,11 @@ import type { PullRequestItem, RepoRef } from '../../shared/types.ts';
 import type { Dispose } from '../../shared/widget.ts';
 import { DEPENDENCY_BOTS, defaultDependencyUpdatesConfig } from './dependency-updates-config.ts';
 import type { DependencyUpdatesConfig } from './dependency-updates-config.ts';
-import { dependencyUpdatesQuery, dependencyUpdatesSearchUrl } from './dependency-updates-search.ts';
+import {
+  dependencyUpdatesQuery,
+  dependencyUpdatesSearchUrl,
+  searchQueries,
+} from './dependency-updates-search.ts';
 import {
   botBadge,
   botNames,
@@ -46,6 +50,9 @@ after(async () => {
 });
 
 const REPOS: readonly RepoRef[] = [repo('octo/api'), repo('acme/web')];
+
+/** One bot keeps it at one search per load, so tests can answer it by index. */
+const ONE_BOT = ['dependabot'] as const;
 
 describe('groupByRepo', () => {
   it('groups case-insensitively in the order of the first item', () => {
@@ -121,7 +128,12 @@ describe('mountDependencyUpdates', () => {
   });
 
   function mount(overrides: Partial<DependencyUpdatesConfig> = {}): Dispose {
-    const config = { ...defaultDependencyUpdatesConfig(), repos: REPOS, ...overrides };
+    const config = {
+      ...defaultDependencyUpdatesConfig(),
+      repos: REPOS,
+      bots: ONE_BOT,
+      ...overrides,
+    };
     return mountDependencyUpdates(target, test.context, config, () => NOW);
   }
 
@@ -160,7 +172,7 @@ describe('mountDependencyUpdates', () => {
       'Loading pull requests...',
     );
     assert.deepEqual(data.callsTo('searchPullRequests'), [
-      [dependencyUpdatesQuery(DEPENDENCY_BOTS, REPOS), { limit: 20, forceRefresh: false }],
+      [dependencyUpdatesQuery(ONE_BOT, REPOS), { limit: 20, forceRefresh: false }],
     ]);
   });
 
@@ -183,7 +195,7 @@ describe('mountDependencyUpdates', () => {
     );
     const all = target.querySelector<HTMLAnchorElement>('.ghx-dependency-updates__footer a');
     assert.equal(all?.textContent, 'View on GitHub');
-    assert.equal(all?.getAttribute('href'), dependencyUpdatesSearchUrl(DEPENDENCY_BOTS, REPOS));
+    assert.equal(all?.getAttribute('href'), dependencyUpdatesSearchUrl(ONE_BOT, REPOS));
     assert.equal(target.querySelector('.ghx-dependency-updates__stale'), null);
     assert.equal(target.querySelector('.ghx-dependency-updates__errors'), null);
   });
@@ -259,7 +271,7 @@ describe('mountDependencyUpdates', () => {
     mount();
     await answer(0, dataResult([]));
 
-    assert.equal(stateTitle(), emptyTitle(DEPENDENCY_BOTS));
+    assert.equal(stateTitle(), emptyTitle(ONE_BOT));
     assert.ok(target.querySelector('.ghx-dependency-updates__footer a'));
   });
 
@@ -392,7 +404,7 @@ describe('mountDependencyUpdates', () => {
 
   describe('without repositories', () => {
     it('shows the repo picker, saves the choice and loads', async () => {
-      mount({ repos: [] });
+      mount({ repos: [], bots: DEPENDENCY_BOTS });
       await flush();
 
       assert.equal(data.callsTo('searchPullRequests').length, 0);
@@ -424,18 +436,21 @@ describe('mountDependencyUpdates', () => {
       assert.equal(test.saved[0]?.repos.length, 2);
       assert.equal(target.querySelector('.ghx-repo-multi-picker'), null);
       assert.ok(target.querySelector('.ghx-state--loading'));
-      assert.deepEqual(data.callsTo('searchPullRequests'), [
-        [
-          dependencyUpdatesQuery(DEPENDENCY_BOTS, test.saved[0]?.repos ?? []),
+      assert.deepEqual(
+        data.callsTo('searchPullRequests'),
+        searchQueries(DEPENDENCY_BOTS, test.saved[0]?.repos ?? []).map((query) => [
+          query,
           { limit: 10, forceRefresh: false },
-        ],
-      ]);
-      await answer(0, dataResult([pullRequest()]));
+        ]),
+      );
+      assert.equal(pending.length, 2);
+      request(0).resolve(dataResult([pullRequest()]));
+      await answer(1, dataResult([]));
       assert.equal(titles().length, 1);
       assert.equal(target.querySelector('.ghx-dependency-updates__status')?.childElementCount, 0);
 
       test.refresh('interval');
-      assert.equal(pending.length, 2);
+      assert.equal(pending.length, 4);
     });
 
     it('warns when saving the repositories fails', async () => {
