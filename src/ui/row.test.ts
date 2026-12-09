@@ -160,6 +160,7 @@ describe('itemRow', () => {
       title: 'Title',
       url: 'https://github.com/o/r/pull/1',
       repo: { owner: 'o', name: 'r' },
+      badge: h('span', { className: 'badge' }, 'Bot'),
       labels: [{ name: 'bug', color: 'd73a4a' }],
       meta: ['#1', null, false, '', ['by ', h('b', null, 'me')]],
       side: [h('span', null, 'side'), undefined],
@@ -168,6 +169,7 @@ describe('itemRow', () => {
 
     assert.ok(row.classList.contains('ghx-row--custom'));
     assert.equal(row.querySelector('.ghx-row__repo')?.textContent, 'o/r');
+    assert.equal(row.querySelector('.ghx-row__title-line')?.firstElementChild?.textContent, 'Bot');
     assert.equal(row.querySelectorAll('.ghx-label').length, 1);
     assert.deepEqual(
       [...metaItems].map((item) => item.textContent),

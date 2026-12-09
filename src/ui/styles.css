@@ -489,6 +489,7 @@
 }
 
 .ghx-counter[hidden],
+.ghx-field__error[hidden],
 .ghx-widget__subtitle[hidden] {
   display: none;
 }

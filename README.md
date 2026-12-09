@@ -19,7 +19,7 @@ The start page you see on github.com while signed in becomes a grid of widgets. 
 | Issues | Assigned to you, watched by you, created by you, or any custom search |
 | Actions runs | Workflow runs of one repository, optionally filtered by branch and to failed runs only |
 | Recent repositories | Repositories you recently changed (pushes, pull requests, new branches), including private ones |
-| Dependabot pull requests | Open Dependabot pull requests in the repositories you select |
+| Dependency updates | Open Dependabot and Renovate pull requests (or only one of them) in the repositories you select. Self-hosted Renovate is not included |
 | Repository search | Instant search over all repositories of your account and of every organization you added a token for |
 
 GitHub's original start page stays one click away ("Show GitHub's page"), and the feed is still available at `/feed`.
