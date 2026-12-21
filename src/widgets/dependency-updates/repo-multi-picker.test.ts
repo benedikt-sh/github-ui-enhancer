@@ -17,7 +17,7 @@ import {
   repo,
   repoSummary,
   typeInto,
-} from './dependabot-prs.fixture.ts';
+} from './dependency-updates.fixture.ts';
 import { repoMultiPicker } from './repo-multi-picker.ts';
 import type { RepoMultiPickerOptions } from './repo-multi-picker.ts';
 
@@ -62,20 +62,20 @@ function setup(
 }
 
 function names(root: HTMLElement): string[] {
-  return [...root.querySelectorAll('.ghx-dependabot-picker__name')].map(
+  return [...root.querySelectorAll('.ghx-repo-multi-picker__name')].map(
     (element) => element.textContent ?? '',
   );
 }
 
 function chips(root: HTMLElement): string[] {
-  return [...root.querySelectorAll('.ghx-dependabot-picker__chip-name')].map(
+  return [...root.querySelectorAll('.ghx-repo-multi-picker__chip-name')].map(
     (element) => element.textContent ?? '',
   );
 }
 
 function option(root: HTMLElement, name: string): HTMLButtonElement {
-  const found = [...root.querySelectorAll<HTMLButtonElement>('.ghx-dependabot-picker__option')]
-    .find((element) => element.querySelector('.ghx-dependabot-picker__name')?.textContent === name);
+  const found = [...root.querySelectorAll<HTMLButtonElement>('.ghx-repo-multi-picker__option')]
+    .find((element) => element.querySelector('.ghx-repo-multi-picker__name')?.textContent === name);
   assert.ok(found, `option ${name} not found`);
   return found;
 }
@@ -94,7 +94,7 @@ describe('repoMultiPicker', () => {
     assert.equal(picker.input.disabled, false);
     assert.deepEqual(names(picker.root).sort(), ['acme/tools', 'octo/api', 'octo/web']);
     assert.equal(
-      picker.root.querySelector('.ghx-dependabot-picker__description')?.textContent,
+      picker.root.querySelector('.ghx-repo-multi-picker__description')?.textContent,
       'The API',
     );
 
@@ -103,7 +103,7 @@ describe('repoMultiPicker', () => {
 
     typeInto(picker.input, 'zzzz');
     assert.equal(
-      picker.root.querySelector('.ghx-dependabot-picker__results')?.textContent,
+      picker.root.querySelector('.ghx-repo-multi-picker__results')?.textContent,
       'No matching repositories.',
     );
   });
@@ -140,7 +140,7 @@ describe('repoMultiPicker', () => {
     option(picker.root, 'octo/web').focus();
     option(picker.root, 'octo/web').click();
     assert.equal(
-      document.activeElement?.querySelector('.ghx-dependabot-picker__name')?.textContent,
+      document.activeElement?.querySelector('.ghx-repo-multi-picker__name')?.textContent,
       'octo/web',
     );
   });
@@ -175,7 +175,7 @@ describe('repoMultiPicker', () => {
     const { picker } = setup();
     await flush();
     const options = [
-      ...picker.root.querySelectorAll<HTMLButtonElement>('.ghx-dependabot-picker__option'),
+      ...picker.root.querySelectorAll<HTMLButtonElement>('.ghx-repo-multi-picker__option'),
     ];
     assert.equal(options.length, 3);
 
@@ -206,7 +206,7 @@ describe('repoMultiPicker', () => {
     option(picker.root, 'acme/tools').click();
 
     assert.equal(
-      picker.root.querySelector('.ghx-dependabot-picker__selection .ghx-hint')?.textContent,
+      picker.root.querySelector('.ghx-repo-multi-picker__selection .ghx-hint')?.textContent,
       'You can select up to 2 repositories.',
     );
     typeInto(picker.input, 'web');
@@ -278,7 +278,7 @@ describe('repoMultiPicker', () => {
     const { picker, settingsOpened } = setup({}, async () => dataResult(REPOS, { errors }));
     await flush();
 
-    const warning = picker.root.querySelector('.ghx-dependabot-picker__notices .ghx-notice');
+    const warning = picker.root.querySelector('.ghx-repo-multi-picker__notices .ghx-notice');
     assert.match(warning?.textContent ?? '', /The token for acme lacks the permissions/);
     buttonByText(picker.root, 'Open settings').click();
     assert.equal(settingsOpened(), 1);

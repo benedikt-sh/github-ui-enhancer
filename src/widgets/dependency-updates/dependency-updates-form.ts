@@ -4,23 +4,25 @@ import { h, uniqueId } from '../../ui/dom.ts';
 import { button, checkbox, formField, select, textInput } from '../../ui/forms.ts';
 import { icon } from '../../ui/octicons.ts';
 import {
-  DEPENDABOT_LIMITS,
+  BOT_NAMES,
+  DEPENDENCY_BOTS,
   generatedTitle,
   MAX_REPOS,
-  parseDependabotPrsConfig,
-} from './dependabot-prs-config.ts';
-import type { DependabotPrsConfig } from './dependabot-prs-config.ts';
+  parseDependencyUpdatesConfig,
+  UPDATES_LIMITS,
+} from './dependency-updates-config.ts';
+import type { DependencyBot, DependencyUpdatesConfig } from './dependency-updates-config.ts';
 import { repoMultiPicker } from './repo-multi-picker.ts';
 
-export interface DependabotPrsFormEnvironment {
+export interface DependencyUpdatesFormEnvironment {
   /** Epoch milliseconds, for the recency ranking of the repo search. */
   now(): number;
 }
 
-export function renderDependabotPrsForm(
+export function renderDependencyUpdatesForm(
   target: HTMLElement,
-  context: ConfigFormContext<DependabotPrsConfig>,
-  env: DependabotPrsFormEnvironment,
+  context: ConfigFormContext<DependencyUpdatesConfig>,
+  env: DependencyUpdatesFormEnvironment,
 ): Dispose {
   const { config } = context;
   let repos: readonly RepoRef[] = config.repos;
@@ -28,10 +30,68 @@ export function renderDependabotPrsForm(
   const titleInput = textInput({
     name: 'title',
     value: config.title ?? '',
-    placeholder: generatedTitle(repos),
+    placeholder: generatedTitle(repos, config.bots),
   });
 
-  const inputId = uniqueId('ghx-dependabot-prs-repos');
+  const botErrorId = uniqueId('ghx-dependency-updates-bots-error');
+  const botError = h(
+    'p',
+    { className: 'ghx-field__error', id: botErrorId, hidden: true },
+    icon('alert'),
+    'Choose at least one bot.',
+  );
+  const botBoxes = DEPENDENCY_BOTS.map((bot) => ({
+    bot,
+    box: checkbox({
+      name: `bot-${bot}`,
+      label: BOT_NAMES[bot],
+      checked: config.bots.includes(bot),
+      onChange: () => onBotsChange(),
+    }),
+  }));
+  const chosenBots = (): DependencyBot[] =>
+    botBoxes.filter(({ box }) => box.input.checked).map(({ bot }) => bot);
+  const updatePlaceholder = (): void => {
+    titleInput.placeholder = generatedTitle(repos, chosenBots());
+  };
+  const botField = h(
+    'fieldset',
+    { className: ['ghx-field', 'ghx-dependency-updates-form__bots'] },
+    h('legend', { className: 'ghx-field__label' }, 'Pull requests by'),
+    h(
+      'div',
+      { className: 'ghx-dependency-updates-form__bot-choices' },
+      botBoxes.map(({ box }) => box.root),
+    ),
+    h(
+      'p',
+      { className: 'ghx-hint' },
+      'Pull requests of the GitHub Apps app/dependabot and app/renovate. ' +
+        'Self-hosted Renovate is not included.',
+    ),
+    botError,
+  );
+  const setBotError = (visible: boolean): void => {
+    botError.hidden = !visible;
+    botField.classList.toggle('ghx-field--invalid', visible);
+    for (const { box } of botBoxes) {
+      if (visible) {
+        box.input.setAttribute('aria-invalid', 'true');
+        box.input.setAttribute('aria-describedby', botErrorId);
+      } else {
+        box.input.removeAttribute('aria-invalid');
+        box.input.removeAttribute('aria-describedby');
+      }
+    }
+  };
+  const onBotsChange = (): void => {
+    updatePlaceholder();
+    if (chosenBots().length > 0) {
+      setBotError(false);
+    }
+  };
+
+  const inputId = uniqueId('ghx-dependency-updates-repos');
   const errorId = `${inputId}-error`;
   const repoError = h(
     'p',
@@ -61,7 +121,7 @@ export function renderDependabotPrsForm(
     onOpenSettings: null,
     onChange: (next) => {
       repos = next;
-      titleInput.placeholder = generatedTitle(repos);
+      updatePlaceholder();
       if (repos.length > 0) {
         setRepoError(false);
       }
@@ -85,7 +145,7 @@ export function renderDependabotPrsForm(
   const limitSelect = select({
     name: 'limit',
     value: String(config.limit),
-    options: DEPENDABOT_LIMITS.map((limit) => ({ value: String(limit), label: String(limit) })),
+    options: UPDATES_LIMITS.map((limit) => ({ value: String(limit), label: String(limit) })),
   });
   const groupByRepo = checkbox({
     name: 'groupByRepo',
@@ -95,14 +155,21 @@ export function renderDependabotPrsForm(
 
   const onSubmit = (event: SubmitEvent): void => {
     event.preventDefault();
+    const bots = chosenBots();
+    setRepoError(repos.length === 0);
+    setBotError(bots.length === 0);
     if (repos.length === 0) {
-      setRepoError(true);
       picker.input.focus();
       return;
     }
+    if (bots.length === 0) {
+      botBoxes[0]?.box.input.focus();
+      return;
+    }
     context.submit(
-      parseDependabotPrsConfig({
+      parseDependencyUpdatesConfig({
         repos,
+        bots,
         title: titleInput.value,
         limit: Number(limitSelect.value),
         groupByRepo: groupByRepo.input.checked,
@@ -112,18 +179,19 @@ export function renderDependabotPrsForm(
 
   const form = h(
     'form',
-    { className: 'ghx-dependabot-prs-form', novalidate: true, on: { submit: onSubmit } },
+    { className: 'ghx-dependency-updates-form', novalidate: true, on: { submit: onSubmit } },
     formField({
       label: 'Title',
       control: titleInput,
       hint: 'Leave empty to name the widget after the repositories.',
     }),
     repoField,
+    botField,
     formField({ label: 'Number of pull requests', control: limitSelect }),
     groupByRepo.root,
     h(
       'div',
-      { className: 'ghx-dependabot-prs-form__actions' },
+      { className: 'ghx-dependency-updates-form__actions' },
       button({ label: 'Save', type: 'submit', variant: 'primary' }),
       button({ label: 'Cancel', onClick: () => context.cancel() }),
     ),

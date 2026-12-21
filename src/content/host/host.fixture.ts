@@ -98,6 +98,7 @@ export interface FakeWidgetOptions {
   readonly type?: string;
   readonly title?: string;
   readonly singleton?: boolean;
+  readonly legacyTypes?: readonly string[];
   readonly configurable?: boolean;
   readonly presets?: ErasedWidgetDefinition['presets'];
   readonly mountError?: () => Error | null;
@@ -119,6 +120,7 @@ export function createFakeWidget(options: FakeWidgetOptions = {}): FakeWidget {
     title,
     description: `${title} description`,
     singleton: options.singleton ?? false,
+    legacyTypes: options.legacyTypes ?? [],
     presets: options.presets ?? [],
     mounts,
     forms,

@@ -18,6 +18,7 @@ import { createMasonry, windowSizeObserver } from './masonry.ts';
 import type { SizeObserverFactory } from './masonry.ts';
 import {
   addInstance,
+  migrateLegacyTypes,
   moveInstance,
   placeInstance,
   removeInstance,
@@ -356,6 +357,12 @@ export function createDashboardHost(options: DashboardHostOptions): DashboardHos
       loaded = options.defaultLayout();
       // An unreadable store may still hold the user's layout, so only replace a missing one.
       if (!readFailed) {
+        void persist(STORAGE_KEYS.layout, loaded);
+      }
+    } else {
+      const migrated = migrateLegacyTypes(loaded, options.widgets);
+      if (migrated !== loaded) {
+        loaded = migrated;
         void persist(STORAGE_KEYS.layout, loaded);
       }
     }

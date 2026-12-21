@@ -20,9 +20,18 @@ describe('DASHBOARD_WIDGETS', () => {
       'issue-list',
       'actions-runs',
       'recent-repos',
-      'dependabot-prs',
+      'dependency-updates',
     ]);
     assert.equal(DASHBOARD_WIDGETS.some((definition) => definition.singleton), false);
+  });
+
+  it('keeps former widget types unique and apart from the current ones', () => {
+    const types = DASHBOARD_WIDGETS.map((definition) => definition.type);
+    const legacyTypes = DASHBOARD_WIDGETS.flatMap((definition) => definition.legacyTypes);
+
+    assert.deepEqual(legacyTypes, ['dependabot-prs']);
+    assert.equal(new Set(legacyTypes).size, legacyTypes.length);
+    assert.equal(legacyTypes.some((type) => types.includes(type)), false);
   });
 });
 

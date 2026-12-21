@@ -1,4 +1,5 @@
 import type { DashboardLayout, WidgetInstance } from '../../shared/layout.ts';
+import type { ErasedWidgetDefinition } from '../../shared/widget.ts';
 
 export function addInstance(layout: DashboardLayout, instance: WidgetInstance): DashboardLayout {
   return { version: 1, instances: [...layout.instances, instance] };
@@ -89,4 +90,30 @@ export function setInstanceConfig(
   config: unknown,
 ): DashboardLayout {
   return updateInstance(layout, id, (instance) => ({ ...instance, config }));
+}
+
+/**
+ * Gives instances of renamed widgets their current type, so the user keeps them. Returns the
+ * same layout when nothing was renamed.
+ */
+export function migrateLegacyTypes(
+  layout: DashboardLayout,
+  widgets: readonly Pick<ErasedWidgetDefinition, 'type' | 'legacyTypes'>[],
+): DashboardLayout {
+  const currentTypes = new Map<string, string>();
+  for (const widget of widgets) {
+    for (const legacyType of widget.legacyTypes) {
+      currentTypes.set(legacyType, widget.type);
+    }
+  }
+  let renamed = false;
+  const instances = layout.instances.map((instance) => {
+    const type = currentTypes.get(instance.type);
+    if (type === undefined) {
+      return instance;
+    }
+    renamed = true;
+    return { ...instance, type };
+  });
+  return renamed ? { version: 1, instances } : layout;
 }

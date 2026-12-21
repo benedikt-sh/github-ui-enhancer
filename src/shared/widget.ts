@@ -37,6 +37,11 @@ export interface WidgetDefinition<C> {
   readonly description: string;
   /** Singleton widgets exist exactly once and cannot be added, removed or moved. */
   readonly singleton: boolean;
+  /**
+   * Former values of `type`. Stored instances of a renamed widget still carry the old type,
+   * the host rewrites them on load.
+   */
+  readonly legacyTypes?: readonly string[];
   /** Offered in the "add widget" menu in addition to the default config. */
   readonly presets: readonly WidgetPreset<C>[];
   defaultConfig(): C;
@@ -54,6 +59,7 @@ export interface ErasedWidgetDefinition {
   readonly title: string;
   readonly description: string;
   readonly singleton: boolean;
+  readonly legacyTypes: readonly string[];
   readonly presets: readonly WidgetPreset<unknown>[];
   defaultConfig(): unknown;
   parseConfig(raw: unknown): unknown;
@@ -71,6 +77,7 @@ export function eraseWidget<C>(definition: WidgetDefinition<C>): ErasedWidgetDef
     title: definition.title,
     description: definition.description,
     singleton: definition.singleton,
+    legacyTypes: definition.legacyTypes ?? [],
     presets: definition.presets,
     defaultConfig: () => definition.defaultConfig(),
     parseConfig: (raw) => definition.parseConfig(raw),
