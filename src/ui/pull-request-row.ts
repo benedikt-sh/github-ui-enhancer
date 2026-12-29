@@ -1,4 +1,5 @@
 import type { CheckState, PullRequestItem, ReviewDecision } from '../shared/types.ts';
+import type { Child } from './dom.ts';
 import { actorLink, commentCount, itemRow, statusIcon, statusText } from './row.ts';
 import type { Status } from './row.ts';
 import { relativeTime } from './time.ts';
@@ -43,6 +44,7 @@ export interface PullRequestRowOptions {
   readonly now: DateInput;
   /** Hide the repository in widgets that only show a single one. */
   readonly showRepo?: boolean;
+  readonly badge?: Child;
 }
 
 export function pullRequestRow(
@@ -54,6 +56,7 @@ export function pullRequestRow(
     className: 'ghx-row--pull-request',
     status: pullRequestStatus(pr),
     repo: options.showRepo === false ? null : pr.repo,
+    badge: options.badge,
     title: pr.title,
     url: pr.url,
     labels: pr.labels,

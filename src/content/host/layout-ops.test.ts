@@ -4,6 +4,7 @@ import { describe, it } from 'node:test';
 import type { DashboardLayout, WidgetInstance } from '../../shared/layout.ts';
 import {
   addInstance,
+  migrateLegacyTypes,
   moveInstance,
   placeBeside,
   placeInstance,
@@ -78,5 +79,38 @@ describe('layout operations', () => {
     const next = setInstanceConfig(layout, 'c', { query: 'is:open' });
     assert.deepEqual(next.instances[2]?.config, { query: 'is:open' });
     assert.equal(next.instances[0], layout.instances[0]);
+  });
+});
+
+describe('migrateLegacyTypes', () => {
+  const widgets = [
+    { type: 'list', legacyTypes: [] },
+    { type: 'updates', legacyTypes: ['bot-prs', 'older-bot-prs'] },
+  ];
+
+  it('renames instances of former widget types and keeps everything else', () => {
+    const stored: DashboardLayout = {
+      version: 1,
+      instances: [
+        instance('a', { type: 'bot-prs', width: 'full', config: { repos: ['octo/api'] } }),
+        instance('b'),
+        instance('c', { type: 'older-bot-prs' }),
+        instance('d', { type: 'unknown' }),
+      ],
+    };
+    const migrated = migrateLegacyTypes(stored, widgets);
+
+    assert.deepEqual(migrated.instances, [
+      instance('a', { type: 'updates', width: 'full', config: { repos: ['octo/api'] } }),
+      instance('b'),
+      instance('c', { type: 'updates' }),
+      instance('d', { type: 'unknown' }),
+    ]);
+    assert.equal(migrated.instances[1], stored.instances[1]);
+  });
+
+  it('returns the same layout when no instance has a former type', () => {
+    assert.equal(migrateLegacyTypes(layout, widgets), layout);
+    assert.equal(migrateLegacyTypes(layout, []), layout);
   });
 });

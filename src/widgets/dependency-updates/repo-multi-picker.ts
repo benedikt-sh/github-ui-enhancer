@@ -16,7 +16,7 @@ import {
   loadingState,
   uniqueErrors,
 } from '../../ui/states.ts';
-import { MAX_REPOS, sameRepo } from './dependabot-prs-config.ts';
+import { MAX_REPOS, sameRepo } from './dependency-updates-config.ts';
 
 export const DEFAULT_RESULT_LIMIT = 8;
 
@@ -78,10 +78,10 @@ export function repoMultiPicker(options: RepoMultiPickerOptions): RepoMultiPicke
     ...(options.inputId === undefined ? {} : { id: options.inputId }),
     onInput: () => renderMatches(),
   });
-  const chips = h('div', { className: 'ghx-dependabot-picker__selection' });
-  const notices = h('div', { className: 'ghx-dependabot-picker__notices' });
-  const results = h('div', { className: 'ghx-dependabot-picker__results' });
-  const root = h('div', { className: 'ghx-dependabot-picker' }, chips, input, notices, results);
+  const chips = h('div', { className: 'ghx-repo-multi-picker__selection' });
+  const notices = h('div', { className: 'ghx-repo-multi-picker__notices' });
+  const results = h('div', { className: 'ghx-repo-multi-picker__results' });
+  const root = h('div', { className: 'ghx-repo-multi-picker' }, chips, input, notices, results);
 
   const isSelected = (repo: RepoRef): boolean => selected.some((entry) => sameRepo(entry, repo));
   const isFull = (): boolean => selected.length >= max;
@@ -112,13 +112,13 @@ export function repoMultiPicker(options: RepoMultiPickerOptions): RepoMultiPicke
     appendChildren(chips, [
       h(
         'ul',
-        { className: 'ghx-dependabot-picker__chips', 'aria-label': 'Selected repositories' },
+        { className: 'ghx-repo-multi-picker__chips', 'aria-label': 'Selected repositories' },
         selected.map((repo) =>
           h(
             'li',
-            { className: 'ghx-dependabot-picker__chip' },
+            { className: 'ghx-repo-multi-picker__chip' },
             icon('repo'),
-            h('span', { className: 'ghx-dependabot-picker__chip-name' }, repoFullName(repo)),
+            h('span', { className: 'ghx-repo-multi-picker__chip-name' }, repoFullName(repo)),
             iconButton({
               icon: 'x',
               label: `Remove ${repoFullName(repo)}`,
@@ -138,7 +138,7 @@ export function repoMultiPicker(options: RepoMultiPickerOptions): RepoMultiPicke
   }
 
   const optionButtons = (): HTMLButtonElement[] => [
-    ...results.querySelectorAll<HTMLButtonElement>('.ghx-dependabot-picker__option'),
+    ...results.querySelectorAll<HTMLButtonElement>('.ghx-repo-multi-picker__option'),
   ];
 
   const moveFocus = (from: number, step: number): void => {
@@ -160,7 +160,7 @@ export function repoMultiPicker(options: RepoMultiPickerOptions): RepoMultiPicke
         'button',
         {
           type: 'button',
-          className: 'ghx-dependabot-picker__option',
+          className: 'ghx-repo-multi-picker__option',
           'aria-pressed': String(current),
           disabled: !current && isFull(),
           on: {
@@ -174,9 +174,9 @@ export function repoMultiPicker(options: RepoMultiPickerOptions): RepoMultiPicke
           },
         },
         icon(current ? 'check' : 'repo'),
-        h('span', { className: 'ghx-dependabot-picker__name' }, repo.fullName),
+        h('span', { className: 'ghx-repo-multi-picker__name' }, repo.fullName),
         repo.description
-          ? h('span', { className: 'ghx-dependabot-picker__description' }, repo.description)
+          ? h('span', { className: 'ghx-repo-multi-picker__description' }, repo.description)
           : null,
       ),
     );
@@ -194,7 +194,7 @@ export function repoMultiPicker(options: RepoMultiPickerOptions): RepoMultiPicke
         ? h('p', { className: 'ghx-hint' }, 'No matching repositories.')
         : h(
             'ul',
-            { className: 'ghx-dependabot-picker__list', 'aria-label': 'Repositories' },
+            { className: 'ghx-repo-multi-picker__list', 'aria-label': 'Repositories' },
             matches.map(optionButton),
           ),
     );

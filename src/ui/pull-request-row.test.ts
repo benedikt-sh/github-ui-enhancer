@@ -93,6 +93,15 @@ describe('pullRequestRow', () => {
     assert.equal(row.querySelector('a.ghx-row__title')?.getAttribute('href'), pullRequest().url);
     assert.deepEqual(meta, ['#123', 'by octocat', 'updated 5 minutes ago']);
     assert.equal(row.querySelector('.ghx-row__side'), null);
+    assert.equal(row.querySelector('.ghx-row__title-line')?.firstElementChild?.tagName, 'A');
+  });
+
+  it('puts a badge in front of the repository', () => {
+    const badge = document.createElement('span');
+    badge.textContent = 'Renovate';
+    const row = pullRequestRow(pullRequest(), { now: NOW, badge });
+
+    assert.equal(row.querySelector('.ghx-row__title-line')?.firstElementChild, badge);
   });
 
   it('renders review decision, checks, comments, labels and hides the repo', () => {

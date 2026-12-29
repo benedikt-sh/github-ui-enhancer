@@ -3,32 +3,47 @@ import { toApiErrorInfo } from '../../shared/errors.ts';
 import type { ApiErrorInfo } from '../../shared/errors.ts';
 import { repoFullName } from '../../shared/repo.ts';
 import type { PullRequestItem, RepoRef } from '../../shared/types.ts';
+import type { DependencyBot } from './dependency-updates-config.ts';
 
 /**
  * GitHub search sorts by relevance by default. Each chunk returns only `limit` items, so they
  * have to be the newest ones for the merged list to be the newest overall.
  */
-export const DEPENDABOT_QUERY = 'is:open archived:false author:app/dependabot sort:updated-desc';
+export const BASE_QUERY = 'is:open archived:false sort:updated-desc';
+
+/** Accounts of the GitHub Apps that open the pull requests. */
+export const BOT_AUTHORS: Readonly<Record<DependencyBot, string>> = {
+  dependabot: 'app/dependabot',
+  renovate: 'app/renovate',
+};
 
 /** GitHub rejects search queries longer than this. */
 export const MAX_QUERY_LENGTH = 256;
 
-/** Prepended by the data layer. */
+/** Prepended by the data layer. It adds no org scope, as the query names its repositories. */
 export const DATA_LAYER_PREFIX = 'is:pr ';
 
 /**
- * The data layer limits searches of an org token to its org by appending ` org:<owner>`.
- * Logins have at most 39 characters.
+ * The search the data layer uses ORs repeated `repo:` qualifiers, so one query covers a whole
+ * chunk of repositories.
  */
-export const SCOPE_RESERVE = ' org:'.length + 39;
-
-export function dependabotQuery(repos: readonly RepoRef[]): string {
-  return [DEPENDABOT_QUERY, ...repos.map((repo) => `repo:${repoFullName(repo)}`)].join(' ');
+export function dependencyUpdatesQuery(
+  bots: readonly DependencyBot[],
+  repos: readonly RepoRef[],
+): string {
+  return [
+    BASE_QUERY,
+    ...bots.map((bot) => `author:${BOT_AUTHORS[bot]}`),
+    ...repos.map((repo) => `repo:${repoFullName(repo)}`),
+  ].join(' ');
 }
 
-/** Length of the query as GitHub receives it in the worst case. */
-export function sentQueryLength(repos: readonly RepoRef[]): number {
-  return DATA_LAYER_PREFIX.length + dependabotQuery(repos).length + SCOPE_RESERVE;
+/** Length of the query as GitHub receives it. */
+export function sentQueryLength(
+  bots: readonly DependencyBot[],
+  repos: readonly RepoRef[],
+): number {
+  return DATA_LAYER_PREFIX.length + dependencyUpdatesQuery(bots, repos).length;
 }
 
 /**
@@ -36,6 +51,7 @@ export function sentQueryLength(repos: readonly RepoRef[]): number {
  * {@link MAX_QUERY_LENGTH}. A repo that does not fit even alone still gets its own chunk.
  */
 export function chunkRepos(
+  bots: readonly DependencyBot[],
   repos: readonly RepoRef[],
   maxLength = MAX_QUERY_LENGTH,
 ): RepoRef[][] {
@@ -43,7 +59,7 @@ export function chunkRepos(
   let current: RepoRef[] = [];
   for (const repo of repos) {
     const candidate = [...current, repo];
-    if (current.length > 0 && sentQueryLength(candidate) >= maxLength) {
+    if (current.length > 0 && sentQueryLength(bots, candidate) >= maxLength) {
       chunks.push(current);
       current = [repo];
     } else {
@@ -56,12 +72,34 @@ export function chunkRepos(
   return chunks;
 }
 
-export function dependabotSearchUrl(repos: readonly RepoRef[]): string {
-  const query = `${DATA_LAYER_PREFIX}${dependabotQuery(repos)}`;
-  return `https://github.com/pulls?q=${encodeURIComponent(query)}`;
+/**
+ * One query per bot and chunk of repositories. Repeated `author:` qualifiers are ORed by the
+ * search the data layer uses today, but the newer search syntax requires all of them to match,
+ * which would silently find nothing. One bot per query works with both.
+ */
+export function searchQueries(
+  bots: readonly DependencyBot[],
+  repos: readonly RepoRef[],
+): string[] {
+  return bots.flatMap((bot) =>
+    chunkRepos([bot], repos).map((chunk) => dependencyUpdatesQuery([bot], chunk)),
+  );
 }
 
-export interface DependabotSearchOptions {
+/**
+ * Links to the global search, which ORs repeated qualifiers like the API (checked signed out).
+ * The pull request dashboard uses the newer search syntax, where repeated qualifiers must all
+ * match.
+ */
+export function dependencyUpdatesSearchUrl(
+  bots: readonly DependencyBot[],
+  repos: readonly RepoRef[],
+): string {
+  const query = `${DATA_LAYER_PREFIX}${dependencyUpdatesQuery(bots, repos)}`;
+  return `https://github.com/search?type=pullrequests&q=${encodeURIComponent(query)}`;
+}
+
+export interface DependencyUpdatesSearchOptions {
   readonly limit: number;
   readonly forceRefresh: boolean;
   /** Fetch time reported when there is nothing to fetch. */
@@ -96,21 +134,22 @@ function merge(
 }
 
 /**
- * Searches all chunks at once, so the data layer can batch them into one request per token.
- * Rejects only when every chunk was rejected, otherwise failed chunks become errors.
+ * Sends all searches at once, so the data layer can batch them into one request per token.
+ * Rejects only when every search was rejected, otherwise failed searches become errors.
  */
-export async function searchDependabotPullRequests(
+export async function searchDependencyUpdates(
   data: WidgetData,
+  bots: readonly DependencyBot[],
   repos: readonly RepoRef[],
-  options: DependabotSearchOptions,
+  options: DependencyUpdatesSearchOptions,
 ): Promise<DataResult<PullRequestItem[]>> {
-  const chunks = chunkRepos(repos);
-  if (chunks.length === 0) {
+  const queries = searchQueries(bots, repos);
+  if (queries.length === 0) {
     return { data: [], errors: [], fetchedAt: options.now().toISOString(), stale: false };
   }
   const requestOptions = { limit: options.limit, forceRefresh: options.forceRefresh };
   const settled = await Promise.allSettled(
-    chunks.map((chunk) => data.searchPullRequests(dependabotQuery(chunk), requestOptions)),
+    queries.map((query) => data.searchPullRequests(query, requestOptions)),
   );
   const results: DataResult<PullRequestItem[]>[] = [];
   const failures: unknown[] = [];

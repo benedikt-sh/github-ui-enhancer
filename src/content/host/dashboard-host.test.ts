@@ -73,7 +73,7 @@ function createWidgets(): Widgets {
       configurable: true,
       presets: [{ id: 'mine', title: 'Mine', config: { name: 'preset' } }],
     }),
-    runs: createFakeWidget({ type: 'fake-runs', title: 'Fake runs' }),
+    runs: createFakeWidget({ type: 'fake-runs', title: 'Fake runs', legacyTypes: ['old-runs'] }),
     search: createFakeWidget({ type: 'fake-search', title: 'Fake search', singleton: true }),
   };
 }
@@ -240,6 +240,32 @@ describe('createDashboardHost rendering', () => {
   it('replaces an invalid layout with the default', async () => {
     const { area } = await setup({ stored: { 'ghx:layout': { version: 99 } } });
     assert.deepEqual(storedLayout(area), layoutOf(instance('default', { type: 'fake-runs' })));
+  });
+
+  it('renames instances of renamed widgets and stores the result', async () => {
+    const { root, area, widgets } = await setup({
+      stored: { 'ghx:layout': layoutOf(instance('a'), instance('b', { type: 'old-runs' })) },
+    });
+    assert.deepEqual(itemIds(root), ['a', 'b']);
+    assert.deepEqual(widgets.runs.active()?.config, { name: 'b' });
+    assert.deepEqual(
+      storedLayout(area),
+      layoutOf(instance('a'), instance('b', { type: 'fake-runs' })),
+    );
+  });
+
+  it('does not rewrite a stored layout without renamed widgets', async () => {
+    const writes: string[] = [];
+    await setup({
+      store: (inner) => ({
+        ...inner,
+        set: (key, value) => {
+          writes.push(key);
+          return inner.set(key, value);
+        },
+      }),
+    });
+    assert.deepEqual(writes, []);
   });
 
   it('keeps the stored layout when it cannot be read', async () => {

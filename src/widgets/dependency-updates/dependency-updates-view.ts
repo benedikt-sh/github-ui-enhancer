@@ -11,14 +11,41 @@ import { pullRequestRow } from '../../ui/pull-request-row.ts';
 import { itemList, link, repoLink } from '../../ui/row.ts';
 import { emptyState, errorState, loadingState } from '../../ui/states.ts';
 import { relativeTime } from '../../ui/time.ts';
-import { repoKey } from './dependabot-prs-config.ts';
-import type { DependabotPrsConfig } from './dependabot-prs-config.ts';
-import { dependabotSearchUrl, searchDependabotPullRequests } from './dependabot-prs-search.ts';
+import { BOT_NAMES, botOf, repoKey } from './dependency-updates-config.ts';
+import type { DependencyBot, DependencyUpdatesConfig } from './dependency-updates-config.ts';
+import {
+  dependencyUpdatesSearchUrl,
+  searchDependencyUpdates,
+} from './dependency-updates-search.ts';
 import { repoMultiPicker } from './repo-multi-picker.ts';
 
 export type Clock = () => Date;
 
-export const EMPTY_TITLE = 'No open Dependabot pull requests in the selected repositories';
+export function botNames(bots: readonly DependencyBot[], conjunction: 'and' | 'or'): string {
+  const names = bots.map((bot) => BOT_NAMES[bot]);
+  const last = names.pop();
+  return names.length === 0 ? (last ?? '') : `${names.join(', ')} ${conjunction} ${last}`;
+}
+
+/** Null for pull requests of other authors, which the search does not return anyway. */
+export function botBadge(pr: PullRequestItem): HTMLSpanElement | null {
+  const bot = botOf(pr.author);
+  if (bot === null) {
+    return null;
+  }
+  return h(
+    'span',
+    {
+      className: ['ghx-dependency-updates__bot', `ghx-dependency-updates__bot--${bot}`],
+      title: `Opened by ${BOT_NAMES[bot]}`,
+    },
+    BOT_NAMES[bot],
+  );
+}
+
+export function emptyTitle(bots: readonly DependencyBot[]): string {
+  return `No open ${botNames(bots, 'or')} pull requests in the selected repositories`;
+}
 
 interface ListView {
   readonly items: readonly PullRequestItem[];
@@ -73,7 +100,7 @@ export function groupByRepo(items: readonly PullRequestItem[]): RepoGroup[] {
 }
 
 interface RenderOptions {
-  readonly config: DependabotPrsConfig;
+  readonly config: DependencyUpdatesConfig;
   readonly now: Date;
   readonly openSettings: () => void;
   readonly retry: () => void;
@@ -83,7 +110,7 @@ function staleMarker(fetchedAt: string, now: Date): HTMLSpanElement {
   return h(
     'span',
     {
-      className: 'ghx-dependabot-prs__stale',
+      className: 'ghx-dependency-updates__stale',
       title: 'Refreshing failed or is still running, the list may be outdated.',
     },
     icon('clock'),
@@ -95,11 +122,11 @@ function staleMarker(fetchedAt: string, now: Date): HTMLSpanElement {
 function footer(view: ListView, options: RenderOptions): HTMLDivElement {
   return h(
     'div',
-    { className: 'ghx-dependabot-prs__footer' },
+    { className: 'ghx-dependency-updates__footer' },
     view.staleFetchedAt === null ? null : staleMarker(view.staleFetchedAt, options.now),
-    link('View on GitHub', dependabotSearchUrl(options.config.repos), [
+    link('View on GitHub', dependencyUpdatesSearchUrl(options.config.bots, options.config.repos), [
       'ghx-link',
-      'ghx-dependabot-prs__all',
+      'ghx-dependency-updates__all',
     ]),
   );
 }
@@ -119,14 +146,14 @@ function pullRequestCount(count: number): string {
 function groupedList(items: readonly PullRequestItem[], now: Date): HTMLDivElement {
   return h(
     'div',
-    { className: 'ghx-dependabot-prs__groups' },
+    { className: 'ghx-dependency-updates__groups' },
     groupByRepo(items).map((group) =>
       h(
         'section',
-        { className: 'ghx-dependabot-prs__group' },
+        { className: 'ghx-dependency-updates__group' },
         h(
           'h3',
-          { className: 'ghx-dependabot-prs__group-header' },
+          { className: 'ghx-dependency-updates__group-header' },
           repoLink(group.repo),
           h(
             'span',
@@ -139,7 +166,9 @@ function groupedList(items: readonly PullRequestItem[], now: Date): HTMLDivEleme
           ),
         ),
         itemList(
-          group.items.map((pr) => pullRequestRow(pr, { now, showRepo: false })),
+          group.items.map((pr) =>
+            pullRequestRow(pr, { now, showRepo: false, badge: botBadge(pr) }),
+          ),
           { label: `Pull requests in ${repoFullName(group.repo)}` },
         ),
       ),
@@ -152,8 +181,8 @@ function renderView(view: ListView, options: RenderOptions): Node[] {
   if (view.items.length === 0) {
     const state =
       view.errors.length > 0
-        ? errorBlock(view, options, 'Could not load Dependabot pull requests')
-        : emptyState({ icon: 'git-pull-request', title: EMPTY_TITLE });
+        ? errorBlock(view, options, 'Could not load dependency updates')
+        : emptyState({ icon: 'git-pull-request', title: emptyTitle(config.bots) });
     return [state, footer(view, options)];
   }
   const errorTitle = view.failed
@@ -163,22 +192,26 @@ function renderView(view: ListView, options: RenderOptions): Node[] {
   const list = config.groupByRepo
     ? groupedList(items, now)
     : itemList(
-        items.map((pr) => pullRequestRow(pr, { now, showRepo: true })),
-        { label: 'Dependabot pull requests' },
+        items.map((pr) => pullRequestRow(pr, { now, showRepo: true, badge: botBadge(pr) })),
+        { label: 'Dependency update pull requests' },
       );
   return [
     view.errors.length > 0
-      ? h('div', { className: 'ghx-dependabot-prs__errors' }, errorBlock(view, options, errorTitle))
+      ? h(
+          'div',
+          { className: 'ghx-dependency-updates__errors' },
+          errorBlock(view, options, errorTitle),
+        )
       : null,
     list,
     footer(view, options),
   ].filter((node) => node !== null);
 }
 
-export function mountDependabotPrs(
+export function mountDependencyUpdates(
   target: HTMLElement,
-  context: WidgetContext<DependabotPrsConfig>,
-  initialConfig: DependabotPrsConfig,
+  context: WidgetContext<DependencyUpdatesConfig>,
+  initialConfig: DependencyUpdatesConfig,
   clock: Clock,
 ): Dispose {
   let config = initialConfig;
@@ -186,9 +219,9 @@ export function mountDependabotPrs(
   let latestRequest = 0;
   let lastResult: DataResult<PullRequestItem[]> | null = null;
 
-  const status = h('div', { className: 'ghx-dependabot-prs__status' });
-  const main = h('div', { className: 'ghx-dependabot-prs__main' });
-  const root = h('div', { className: 'ghx-dependabot-prs' }, status, main);
+  const status = h('div', { className: 'ghx-dependency-updates__status' });
+  const main = h('div', { className: 'ghx-dependency-updates__main' });
+  const root = h('div', { className: 'ghx-dependency-updates' }, status, main);
   target.append(root);
 
   const live = (): boolean => !disposed && !context.signal.aborted;
@@ -197,7 +230,9 @@ export function mountDependabotPrs(
   const request = async (forceRefresh: boolean): Promise<Outcome> => {
     try {
       const options = { limit: config.limit, forceRefresh, now: clock };
-      return { result: await searchDependabotPullRequests(context.data, config.repos, options) };
+      return {
+        result: await searchDependencyUpdates(context.data, config.bots, config.repos, options),
+      };
     } catch (error) {
       return { error: toApiErrorInfo(error) };
     }
@@ -267,14 +302,15 @@ export function mountDependabotPrs(
     main.replaceChildren(
       h(
         'div',
-        { className: 'ghx-dependabot-prs__setup' },
+        { className: 'ghx-dependency-updates__setup' },
         h(
           'p',
-          { className: 'ghx-dependabot-prs__intro' },
-          'Choose the repositories whose open Dependabot pull requests this widget shows.',
+          { className: 'ghx-dependency-updates__intro' },
+          `Choose the repositories whose open ${botNames(config.bots, 'and')} pull requests ` +
+            'this widget shows.',
         ),
         picker.root,
-        h('div', { className: 'ghx-dependabot-prs__setup-actions' }, show),
+        h('div', { className: 'ghx-dependency-updates__setup-actions' }, show),
       ),
     );
   };

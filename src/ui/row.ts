@@ -123,6 +123,8 @@ export interface ItemRowOptions {
   readonly title: string;
   readonly url: string;
   readonly repo?: RepoRef | null;
+  /** Shown first in the title line, e.g. to tell apart where an item comes from. */
+  readonly badge?: Child;
   readonly labels?: readonly LabelInfo[];
   readonly meta?: readonly Child[];
   readonly side?: readonly Child[];
@@ -147,6 +149,7 @@ export function itemRow(options: ItemRowOptions): HTMLLIElement {
       h(
         'div',
         { className: 'ghx-row__title-line' },
+        options.badge,
         options.repo ? repoLink(options.repo) : null,
         link(options.title, options.url, 'ghx-row__title'),
         labelList(options.labels ?? []),

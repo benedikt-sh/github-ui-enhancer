@@ -59,11 +59,17 @@ describe('eraseWidget', () => {
     assert.equal(erased.title, 'Counter');
     assert.equal(erased.description, 'Counts');
     assert.equal(erased.singleton, false);
+    assert.deepEqual(erased.legacyTypes, []);
     assert.equal(erased.presets.length, 1);
     assert.deepEqual(erased.defaultConfig(), { step: 1 });
     assert.deepEqual(erased.parseConfig({ step: 'x' }), { step: 1 });
     assert.equal(erased.instanceTitle({ step: 3 }), 'Step 3');
     assert.equal(erased.instanceTitle('garbage'), 'Step 1');
+  });
+
+  it('keeps the former types of a renamed widget', () => {
+    const erased = eraseWidget({ ...counterWidget(false), legacyTypes: ['old-counter'] });
+    assert.deepEqual(erased.legacyTypes, ['old-counter']);
   });
 
   it('parses raw config before mounting', () => {
